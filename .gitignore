@@ -1,0 +1,9 @@
+# Публикуется только приложение. Всё остальное (gen_codes.py, копии, коды, .claude) — не публикуется.
+*
+!.gitignore
+!.nojekyll
+!index.html
+!sw.js
+!manifest.webmanifest
+!icon-192.png
+!icon-512.png
