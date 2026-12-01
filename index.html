@@ -15,7 +15,8 @@
 <title>30 дней к сессии</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- шрифты грузятся в фоне: приложение открывается сразу, даже если Google отвечает медленно или недоступен -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500..700&family=Onest:wght@400..600&display=swap" media="print" onload="this.media='all'">
 <style>
 /* «Ночь перед экзаменом»: чернильный фон, свет настольной лампы, бумажные карточки */
 :root{
@@ -56,16 +57,17 @@ b{font-weight:600}
 .sec{margin:28px 0 0}
 .sec>h2{margin-bottom:6px}
 :focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+button,a,label,summary,.item-main{touch-action:manipulation}
 
 .card{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:20px;margin:0 0 16px}
 .label{font-size:14px;font-weight:600;color:var(--muted);margin-bottom:6px}
 
 /* кнопки */
 .btn{appearance:none;border:0;background:var(--lamp);color:var(--lamp-ink);font:600 16px/1.2 var(--body);padding:12px 20px;border-radius:12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s,background-color .15s}
-.btn:hover{background:var(--lamp-hi)}
+@media (hover:hover){.btn:hover{background:var(--lamp-hi)}}
 .btn:active{transform:scale(.97)}
 .btn.ghost{background:transparent;color:var(--text);box-shadow:inset 0 0 0 1.5px var(--line2)}
-.btn.ghost:hover{box-shadow:inset 0 0 0 1.5px var(--muted)}
+@media (hover:hover){.btn.ghost:hover{box-shadow:inset 0 0 0 1.5px var(--muted)}}
 .btn.sm{padding:8px 16px;font-size:15px;border-radius:10px}
 .btn.wide{width:100%}
 .btn.good{background:var(--good)}.btn.mid{background:var(--mid)}.btn.bad{background:var(--bad)}
@@ -73,7 +75,7 @@ b{font-weight:600}
 .btn[disabled]{opacity:.4;cursor:default;transform:none}
 .back{appearance:none;border:0;background:none;color:var(--muted);font:500 15px var(--body);padding:8px 0;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
 .back svg{width:18px;height:18px}
-.back:hover{color:var(--text)}
+@media (hover:hover){.back:hover{color:var(--text)}}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .gap{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 
@@ -102,7 +104,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 /* маршрут дня */
 .route{border-top:1px solid var(--line)}
 .item{display:flex;align-items:center;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
-.chk{flex:none;width:28px;height:28px;border-radius:50%;border:1.5px solid #56627A;background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:var(--lamp-ink);transition:background-color .2s,border-color .2s}
+.chk{flex:none;width:32px;height:32px;border-radius:50%;border:1.5px solid #56627A;background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;color:var(--lamp-ink);transition:background-color .2s,border-color .2s}
 .chk svg{width:15px;height:15px;stroke-width:2.6}
 .item.done .chk{background:var(--lamp);border-color:var(--lamp)}
 .item-main{flex:1;cursor:pointer;min-width:0}
@@ -110,7 +112,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .item-s{font-size:14px;color:var(--muted)}
 .item.done .item-t{color:var(--muted)}
 .item-min{font-size:14px;color:var(--muted);white-space:nowrap}
-.item-main:hover .item-t{color:var(--lamp-hi)}
+@media (hover:hover){.item-main:hover .item-t{color:var(--lamp-hi)}}
 
 /* фокус */
 .focus{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -129,7 +131,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .cell.today{box-shadow:0 0 0 1.5px var(--text)}
 .cell.exam{box-shadow:inset 0 0 0 1.5px var(--bad);color:var(--bad);font-weight:700;background:transparent}
 
-details.set{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+details.set{margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
 details summary{cursor:pointer;font-weight:500;color:var(--muted);list-style:none;display:flex;align-items:center;gap:8px}
 details summary::-webkit-details-marker{display:none}
 details summary svg{width:18px;height:18px;transition:transform .2s}
@@ -156,11 +158,11 @@ details[open] summary{color:var(--text)}
 .clist{list-style:none;padding:0;margin:12px 0 0}
 .clist li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
 .clist li span{flex:1;word-wrap:break-word;min-width:0}
-.clist .x{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px;border-radius:6px}
-.clist .x:hover{color:var(--bad)}
+.clist .x{border:0;background:none;color:var(--muted);cursor:pointer;padding:0;border-radius:8px;width:40px;height:40px;margin:-8px -6px;display:flex;align-items:center;justify-content:center;flex:none}
+@media (hover:hover){.clist .x:hover{color:var(--bad)}}
 .clist .x svg{width:18px;height:18px}
-.clist .ed{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px;border-radius:6px}
-.clist .ed:hover{color:var(--text)}
+.clist .ed{border:0;background:none;color:var(--muted);cursor:pointer;padding:0;border-radius:8px;width:40px;height:40px;margin:-8px -6px;display:flex;align-items:center;justify-content:center;flex:none}
+@media (hover:hover){.clist .ed:hover{color:var(--text)}}
 .clist .ed svg{width:18px;height:18px}
 .clist li.edit{display:block}
 .ef textarea,.ef select{margin:0 0 8px}
@@ -209,7 +211,7 @@ details[open] summary{color:var(--text)}
 .stroopw{font:700 44px/1.1 var(--display);margin:20px 0 24px;letter-spacing:.01em;word-break:break-word}
 .cbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .cbtns .btn{background:var(--surf2);color:var(--text);padding:16px 8px}
-.cbtns .btn:hover{background:var(--line2)}
+@media (hover:hover){.cbtns .btn:hover{background:var(--line2)}}
 .lives{display:inline-flex;gap:5px}
 .lives i{width:10px;height:10px;border-radius:50%;background:var(--bad)}
 .lives i.off{background:var(--line2)}
@@ -236,15 +238,14 @@ details[open] summary{color:var(--text)}
 .onb .lead{max-width:30em;margin:0 auto 26px}
 .onb form,.onb .card{text-align:left}
 
-nav{position:fixed;left:0;right:0;bottom:0;background:rgba(19,27,43,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:8px 6px calc(10px + env(safe-area-inset-bottom));z-index:5}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--deep);border-top:1px solid var(--line);display:flex;justify-content:center;padding:8px 6px calc(10px + env(safe-area-inset-bottom));z-index:5}
 nav button{flex:1;max-width:130px;border:0;background:none;font:500 12px var(--body);color:var(--muted);padding:6px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:10px}
 nav button.on{color:var(--lamp)}
-nav button:hover{color:var(--text)}
-nav button.on:hover{color:var(--lamp-hi)}
+@media (hover:hover){nav button:hover{color:var(--text)}}
+@media (hover:hover){nav button.on:hover{color:var(--lamp-hi)}}
 
 /* ===== движение и отклик (game-designer) ===== */
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-main.enter{animation:rise .28s var(--ease)}
 .rise{animation:rise .25s ease-out}
 @keyframes popIn{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}
 .pop{animation:popIn .28s ease-out}
@@ -281,20 +282,20 @@ main.enter{animation:rise .28s var(--ease)}
 .sub2{margin-top:6px}
 .setgrp{margin:0 0 24px}
 .setgrp h3{font:500 15px/1.3 var(--display);margin:0 0 8px}
-.exrow{display:grid;grid-template-columns:1fr 32px;gap:8px;align-items:center;margin:0 0 16px}
+.exrow{display:grid;grid-template-columns:1fr 40px;gap:8px;align-items:center;margin:0 0 16px}
 .exrow input{margin:0;padding:10px 12px}
 .exrow .exn{grid-column:1;grid-row:1}.exrow .x{grid-column:2;grid-row:1}.exrow .exd{grid-column:1;grid-row:2;max-width:200px}
-.x{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:8px;display:flex;align-items:center;justify-content:center}
-.x:hover{color:var(--bad)}
+.x{border:0;background:none;color:var(--muted);cursor:pointer;padding:0;width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+@media (hover:hover){.x:hover{color:var(--bad)}}
 .x svg{width:18px;height:18px}
 .sw{display:flex;align-items:center;gap:12px;color:var(--text);margin:0}
 .sw input{width:20px;height:20px;margin:0;accent-color:var(--lamp)}
 label.filebtn{margin:0;color:var(--text)}
 .linkbtn{appearance:none;border:0;background:none;color:var(--muted);font:500 15px var(--body);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 0;margin:0;display:inline}
-.linkbtn:hover{color:var(--text)}
+@media (hover:hover){.linkbtn:hover{color:var(--text)}}
 .chips{display:flex;gap:8px;overflow-x:auto;margin:0 -20px 20px;padding:0 20px 4px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
-.chip{flex:none;appearance:none;border:0;background:var(--surf);color:var(--muted);font:500 14px var(--body);padding:8px 14px;border-radius:99px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line);transition:background-color .15s,color .15s}
+.chip{flex:none;appearance:none;border:0;background:var(--surf);color:var(--muted);font:500 14px var(--body);padding:10px 16px;border-radius:99px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line);transition:background-color .15s,color .15s}
 .chip.on{background:var(--text);color:var(--paper-ink);box-shadow:none}
 .subj{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 select{font:inherit;width:100%;padding:12px 14px;border:1.5px solid var(--line2);border-radius:12px;background:var(--deep);color:var(--text);margin:0 0 8px}
@@ -355,6 +356,9 @@ select{font:inherit;width:100%;padding:12px 14px;border:1.5px solid var(--line2)
 .cell.ch{position:relative}
 .cell.ch:after{content:"";position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--text)}
 
+.how section{padding:16px 0;border-top:1px solid var(--line)}
+.how h2{margin:0 0 8px}
+.how p{color:var(--muted);margin:0}
 @media (min-width:700px){
   main{padding-top:36px}
   .lamp{margin-top:-36px;padding-top:56px}
@@ -465,7 +469,7 @@ function iosHint() {
 
 /* ===== блоки дня ===== */
 const BLOCKS = [
-  { id: 'brain', tab: 'brain', title: 'Разминка мозга', sub: 'Одно из четырёх упражнений на выбор', min: 5 },
+  { id: 'brain', tab: 'brain', title: 'Разминка мозга', sub: 'Одно упражнение на выбор, лучше на своих вопросах', min: 5 },
   { id: 'memory', tab: 'memory', title: 'Память: вопросы к экзамену', sub: 'Интервальные повторения', min: 10 },
   { id: 'speech', tab: 'speech', title: 'Речь: ответ на билет', sub: '60 секунд вслух по схеме', min: 5 },
   { id: 'focus', tab: 'today', title: 'Фокус-сессия', sub: 'Учёба без телефона, таймер ниже', min: 25 }
@@ -560,7 +564,7 @@ function afterRender() {
   let fr = null;
   if (tab === 'brain' && br.mode === 'result' && br.result && br.result.fresh) { fr = br.result; br.result.fresh = false; }
   if (tab === 'memory' && pr.active && pr.done && pr.fresh) { fr = { n: pr.t, f: 'time', rec: pr.rec }; pr.fresh = false; }
-  if (tab === 'memory' && tf.active && tf.done && tf.fresh) { fr = { n: tf.ok, f: 'num', rec: tf.rec }; tf.fresh = false; }
+  if ((tab === 'memory' || tab === 'brain') && tf.active && tf.done && tf.fresh) { fr = { n: tf.ok, f: 'num', rec: tf.rec }; tf.fresh = false; }
   if (fr) {
     const el = $('#winN');
     countUp(el, fr.n, fr.f === 'time' ? fmt : String);
@@ -615,6 +619,7 @@ function viewCodeInput() {
 /* ===== СЕГОДНЯ ===== */
 function viewToday() {
   if (subView === 'zach') return viewZach();
+  if (subView === 'how') return viewHow();
   const t = todayStr(), d = S.done[t] || {}, k = dayCount(t), access = hasAccess();
   const dayN = diffDays(S.created, t) + 1;
   const ne = nextExam();
@@ -651,7 +656,8 @@ function viewToday() {
   </div>
   ${warn}${access ? '' : viewPaywall()}${viewDuel()}${viewReport()}${access ? viewChal() : ''}
   <section class="sec"><h2>Маршрут на сегодня</h2><div class="route">${route}</div>
-    <p class="hint">Короткий день: 2 блока, 10–15 минут. Полный: все 4. День засчитан, если сделано хотя бы 2.</p></section>
+    <p class="hint">Короткий день: 2 блока, 10–15 минут. Полный: все 4. День засчитан, если сделано хотя бы 2.</p>
+    <button class="linkbtn" data-act="how" style="margin-top:8px">Как это помогает сдать</button></section>
   ${access ? viewFocus() : ''}
   <section class="sec"><h2>Мой прогресс</h2>
     <div class="stats3">
@@ -659,9 +665,9 @@ function viewToday() {
       <div class="stat"><b>${totalDays}</b><span>засчитано дней</span></div>
       <div class="stat"><b>${learned}/${S.cards.length}</b><span>вопросов выучено</span></div>
     </div>
-    ${viewTracker()}
   </section>
   ${viewZachRow()}
+  <details class="set" id="calD" ${calOpen ? 'open' : ''}><summary>${ic('more')}Календарь подготовки</summary><div style="margin-top:16px">${viewTracker()}</div></details>
   ${shareLink() ? `<div class="share"><button class="btn ghost sm" data-act="share">${ic('share')}Поделиться с одногруппниками</button></div>` : ''}
   <details class="set" id="setD" ${setOpen ? 'open' : ''}><summary>${ic('more')}Настройки</summary>
     <div style="margin-top:16px">
@@ -910,6 +916,7 @@ function best(type, lvl) {
   return 'Рекорд: ' + v + ' ' + plural(v, ['цифра', 'цифры', 'цифр']);
 }
 function recLine(id) {
+  if (id === 'tfw') { const t = tfBest(); return t !== null ? `<small class="rec">Рекорд: ${t} ${plural(t, ['верный', 'верных', 'верных'])}</small>` : ''; }
   const b = best(id);
   if (id === 'math') return `<small class="rec">Уровень ${S.mathLvl || 1} из 4${b ? '. ' + b : ''}</small>`;
   return b ? `<small class="rec">${b}</small>` : '';
@@ -922,19 +929,21 @@ function prevBest(type, lvl) {
   return Math.max(...h.map(x => x.max));
 }
 function viewBrain() {
+  if (tf.active) return viewTF();
   if (br.mode === 'math') return viewMath();
   if (br.mode === 'stroop') return viewStroop();
   if (br.mode === 'span') return viewSpan();
   if (br.mode === 'schulte') return viewSchulte();
   if (br.mode === 'result') return viewResult();
   const ex = [
+    ['tfw', '<div class="ex-pre m" style="font-size:15px">да/нет</div>', 'Разминка на твоих вопросах', tfPool().length >= 4 ? 'Минута «Верно или нет» по твоим вопросам к экзамену. Разминка, которая сразу готовит к сдаче.' : 'Добавь во вкладке «Память» хотя бы 4 вопроса с ответами, и разминка пойдёт по ним.'],
     ['math', '<div class="ex-pre m">7×8</div>', 'Счёт на скорость', '30 примеров в уме на время. Пройдёшь быстрее 1:30 и не больше чем с 2 ошибками, откроется уровень сложнее.'],
     ['stroop', '<div class="ex-pre s">СИНИЙ</div>', 'Тест Струпа', '30 секунд. Слово «синий» написано красным — жми «красный». Тренирует внимание и контроль.'],
     ['span', '<div class="ex-pre d">4917</div>', 'Цифровой ряд', 'Запомни цифры и введи их по порядку. Каждый раз на одну больше. Рабочая память.'],
     ['schulte', '<div class="ex-pre d">1…25</div>', 'Таблица Шульте', 'Найди числа от 1 до 25 по порядку. Тренирует внимание и быстрый взгляд.']
   ];
-  return `<h1>Мозг</h1><p class="lead">Разминка на 5 минут перед учёбой. Достаточно одного упражнения в день, можно все четыре.</p>${viewDuel()}
-  <div class="exl">${ex.map(([id, pre, t, d]) => `<div class="ex-row">${pre}<div class="t"><b>${t}</b><small>${d}</small>${recLine(id)}</div><button class="btn ghost sm" data-act="exstart" data-ex="${id}">Начать</button></div>`).join('')}</div>`;
+  return `<h1>Мозг</h1><p class="lead">Разминка на 5 минут перед учёбой. Достаточно одного упражнения в день. Лучше начинать с разминки на своих вопросах.</p>${viewDuel()}
+  <div class="exl">${ex.map(([id, pre, t, d]) => `<div class="ex-row">${pre}<div class="t"><b>${t}</b><small>${d}</small>${recLine(id)}</div>${id === 'tfw' ? `<button class="btn ghost sm" data-act="tfstart" ${tfPool().length >= 4 ? '' : 'disabled'}>Начать</button>` : `<button class="btn ghost sm" data-act="exstart" data-ex="${id}">Начать</button>`}</div>`).join('')}</div>`;
 }
 function exStart(id, opt) {
   stopRuns();
@@ -1255,6 +1264,18 @@ function viewZachRow() {
   return `<section class="sec zrow"><div class="t"><h2>Зачётка</h2><div class="muted">${L.name}, ${n} из ${ACH.length} печатей</div>
     <div class="thin" style="margin:8px 0 0"><div style="width:${lvlPct()}%"></div></div></div><button class="btn ghost sm" data-act="zach">Открыть</button></section>`;
 }
+function viewHow() {
+  const part = (t, x) => `<section><h2>${t}</h2><p>${x}</p></section>`;
+  return `<div class="topbar">${backBtn('zback', 'Назад')}</div><h1>Как это помогает сдать</h1>
+  <p class="lead">Коротко и честно: что даёт каждый блок.</p>
+  <div class="how">
+  ${part('Память', 'Ты не перечитываешь конспект, а вспоминаешь ответ сам, и вопросы возвращаются через растущие промежутки. Самопроверка и повторения с перерывами — самые надёжные способы запомнить надолго по исследованиям учёбы. Например, их выделяет большой обзор методов учёбы Данлоски и коллег (2013).')}
+  ${part('Речь и репетиция экзамена', 'На экзамене мало знать, нужно связно ответить. Ответ вслух по схеме «тезис, пример, вывод» тренирует именно это, и на настоящем билете меньше ступора.')}
+  ${part('Разминка', '5 минут, чтобы включиться и собраться перед учёбой, как разминка перед спортом. Умнее такие упражнения не делают: по исследованиям они улучшают в основном сами себя. Поэтому самая полезная разминка — на твоих вопросах к экзамену.')}
+  ${part('Фокус-сессия', '25 минут учёбы без телефона. Уведомления каждый раз сбивают внимание, а короткий отрезок с таймером проще начать, чем «сесть и выучить всё».')}
+  ${part('Каждый день понемногу', '20–45 минут каждый день до сессии запоминаются лучше, чем та же учёба за одну ночь перед экзаменом. Поэтому день засчитывается, если сделано хотя бы 2 блока.')}
+  </div>`;
+}
 function gradeTxt(g) { return g === 'z' ? 'зачёт' : g === '-' ? 'не указана' : String(g); }
 function viewZach() {
   const L = levelOf(S.xp || 0), xp = S.xp || 0, n = Object.keys(S.ach || {}).length, t = todayStr();
@@ -1353,7 +1374,7 @@ function tfNext() {
 function tfStart() {
   if (tfPool().length < 4) return;
   clearInterval(tf.int);
-  Object.assign(tf, { active: true, done: false, end: Date.now() + 60000, ok: 0, bad: 0, run: 0, rec: false, first: false, fresh: false });
+  Object.assign(tf, { from: tab, active: true, done: false, end: Date.now() + 60000, ok: 0, bad: 0, run: 0, rec: false, first: false, fresh: false });
   tfNext(); go(); window.scrollTo(0, 0);
   tf.int = setInterval(tfTick, 200);
 }
@@ -1389,10 +1410,10 @@ function tfTick() {
   if (left <= 0) {
     clearInterval(tf.int); beep(660);
     const prev = tfBest();
-    S.hist.tf.push({ d: todayStr(), ok: tf.ok, bad: tf.bad }); save(); ev({ type: 'tf', ok: tf.ok }, 5);
+    S.hist.tf.push({ d: todayStr(), ok: tf.ok, bad: tf.bad }); save(); if (tf.from === 'brain') mark('brain'); ev({ type: 'tf', ok: tf.ok }, 5);
     tf.first = prev === null; tf.rec = prev === null ? tf.ok > 0 : tf.ok > prev;
     tf.done = true; tf.fresh = true;
-    if (tab === 'memory') go();
+    if (tab === tf.from) go();
   }
 }
 
@@ -1581,6 +1602,7 @@ const A = {
   brestop() { breathStop(); },
   zach() { subView = 'zach'; go(); window.scrollTo(0, 0); },
   zback() { subView = null; go(); },
+  how() { subView = 'how'; go(); window.scrollTo(0, 0); },
   duelgo() { if (!duel) return; stopRuns(); tab = 'brain'; if (!hasAccess()) { go(); return; } exStart(duel.ex, { lvl: duel.lvl }); window.scrollTo(0, 0); },
   dueloff() { clearDuel(); toast('Вызов отклонён'); render(); },
   duelsend() {
@@ -1623,8 +1645,8 @@ const A = {
     download(name, data, 'application/json'); toast('Файл сохранён в загрузки. Отправь его в чат группы');
   }
 };
-let setOpen = false;
-document.addEventListener('toggle', e => { if (e.target.id === 'setD') setOpen = e.target.open; if (e.target.id === 'cardsD') listOpen = e.target.open; }, true);
+let setOpen = false, calOpen = false;
+document.addEventListener('toggle', e => { if (e.target.id === 'setD') setOpen = e.target.open; if (e.target.id === 'cardsD') listOpen = e.target.open; if (e.target.id === 'calD') calOpen = e.target.open; }, true);
 function download(name, text, type) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type }));
