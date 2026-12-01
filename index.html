@@ -118,6 +118,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .focus{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ftime{font:500 44px/1 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .running .ftime{color:var(--lamp-hi)}
+.fwhy{margin:-4px 0 16px;font-size:15px}
 .flen{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--muted);white-space:nowrap}
 .flen .btn{width:40px;height:40px;padding:0;font-size:20px}
 
@@ -472,7 +473,7 @@ const BLOCKS = [
   { id: 'brain', tab: 'brain', title: 'Разминка мозга', sub: 'Одно упражнение на выбор, лучше на своих вопросах', min: 5 },
   { id: 'memory', tab: 'memory', title: 'Память: вопросы к экзамену', sub: 'Интервальные повторения', min: 10 },
   { id: 'speech', tab: 'speech', title: 'Речь: ответ на билет', sub: '60 секунд вслух по схеме', min: 5 },
-  { id: 'focus', tab: 'today', title: 'Фокус-сессия', sub: 'Учёба без телефона, таймер ниже', min: 25 }
+  { id: 'focus', tab: 'today', title: 'Фокус-сессия', sub: 'Главная учёба: конспект и билеты, таймер ниже', min: 25 }
 ];
 function dayCount(ds) { const d = S.done[ds]; return d ? BLOCKS.filter(b => d[b.id]).length : 0; }
 function mark(id) {
@@ -708,12 +709,13 @@ function viewTracker() {
 /* фокус-таймер */
 const focus = { len: 25, left: 25 * 60, running: false, end: 0, int: null };
 function viewFocus() {
-  return `<section class="sec card ${focus.running ? 'running' : ''}"><h2>Фокус-сессия</h2><div class="focus">
+  return `<section class="sec card ${focus.running ? 'running' : ''}"><h2>Фокус-сессия</h2>
+    <p class="muted fwhy">Главная учёба дня: конспект, билеты, задачи. Остальные блоки короткие, а здесь ты по-настоящему учишь предмет.</p><div class="focus">
     <div class="ftime" id="focusTime">${fmt(focus.left)}</div>
     <div class="flen"><button class="btn ghost" data-act="fminus" aria-label="Меньше на 5 минут" ${focus.running ? 'disabled' : ''}>−</button><span>${focus.len} мин</span><button class="btn ghost" data-act="fplus" aria-label="Больше на 5 минут" ${focus.running ? 'disabled' : ''}>+</button></div>
   </div>
   <div class="gap" style="margin-top:16px"><button class="btn" data-act="fstart">${focus.running ? 'Пауза' : 'Старт'}</button><button class="btn ghost" data-act="freset">Сброс</button></div>
-  <p class="hint">Телефон экраном вниз, уведомления выключены. Когда время выйдет, блок засчитается сам.</p></section>`;
+  <p class="hint">Телефон экраном вниз, уведомления выключены: так проще не отвлекаться. Когда время выйдет, блок засчитается сам, и можно 5 минут отдохнуть.</p></section>`;
 }
 function focusTick() {
   focus.left = Math.ceil((focus.end - Date.now()) / 1000);
