@@ -2021,11 +2021,21 @@ function collectExams() {
     e.name = r.querySelector('.exn').value.trim(); e.date = r.querySelector('.exd').value || '';
   });
 }
+/* копия могла прийти от чужого человека: свободный текст оставляем только там, где он выводится через esc() */
+const FREE = ['q', 'a', 'name', 's'];
+function cleanBackup(v, key) {
+  if (typeof v === 'string') return FREE.includes(key) ? v.slice(0, 2000) : /^[A-Za-z0-9_:. -]{0,40}$/.test(v) ? v : '';
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (Array.isArray(v)) return v.filter(x => x !== null && x !== undefined).map(x => cleanBackup(x, key));
+  if (v && typeof v === 'object') { const o = {}; Object.keys(v).forEach(k => { if (/^[A-Za-z0-9_:-]{1,40}$/.test(k) && k !== '__proto__') o[k] = cleanBackup(v[k], k); }); return o; }
+  return v === true;
+}
 function restoreFrom(file) {
   const rd = new FileReader();
   rd.onload = () => {
-    let d = null; try { d = JSON.parse(rd.result); } catch (e) { }
-    if (!d || typeof d.created !== 'string' || !Array.isArray(d.cards) || !d.done || typeof d.done !== 'object') { toast('Это не копия «30 дней к сессии»'); return; }
+    let d = null; try { d = cleanBackup(JSON.parse(rd.result)); } catch (e) { }
+    if (d && Array.isArray(d.cards)) d.cards = d.cards.filter(c => typeof c.q === 'string' && typeof c.id === 'number');
+    if (!d || !/^\d{4}-\d\d-\d\d$/.test(d.created) || typeof d.created !== 'string' || !Array.isArray(d.cards) || !d.done || typeof d.done !== 'object') { toast('Это не копия «30 дней к сессии»'); return; }
     const when = d.saved ? new Date(d.saved).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '';
     const msg = S ? `Заменить данные на этом устройстве копией${when ? ' от ' + when : ''}? Сейчас здесь ${S.cards.length} ${plural(S.cards.length, ['вопрос', 'вопроса', 'вопросов'])}, в копии ${d.cards.length}.`
       : `Загрузить копию${when ? ' от ' + when : ''}? В ней ${d.cards.length} ${plural(d.cards.length, ['вопрос', 'вопроса', 'вопросов'])}.`;
