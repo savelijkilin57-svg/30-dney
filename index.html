@@ -2136,6 +2136,35 @@ function viewSwap(cards) {
     <p class="hint" style="margin:0 0 12px">Отправь вопросы одногруппникам файлом в чат, они добавят их себе. ${ex ? `Уйдут вопросы по предмету «${esc(exName(ex))}».` : 'Уйдут все вопросы из списка ниже. Чтобы отправить один предмет, выбери его сверху.'}</p>
     <div class="gap"><button class="btn ghost sm" data-act="setsend" ${cards.length ? '' : 'disabled'}>Отправить вопросы</button><label class="btn ghost sm filebtn">Добавить из файла<input type="file" id="setIn" accept=".json,application/json" hidden></label></div></section>`;
 }
+/* новый человек: пустая тетрадь */
+function newState(exam, subj) {
+  S = { v: 1, created: todayStr(), exam, name: '', unlocked: false, cards: [], done: {}, hist: { math: [], stroop: [], span: [] }, nextId: 1,
+    exams: exam || subj ? [{ id: 1, name: subj, date: exam || '' }] : [], nextEx: 2, xp: 0 };
+  migrate();
+}
+/* ===== готовый набор по ссылке ?set=имя: вопросы из папки sets добавляются сами, и сразу начинается тест ===== */
+async function openSet() {
+  const name = new URLSearchParams(location.search).get('set');
+  if (!name || !/^[a-z0-9-]{1,40}$/.test(name)) return;
+  let d = null;
+  try { const res = await fetch('sets/' + name + '.json', { cache: 'no-cache' }); if (res.ok) d = await res.json(); } catch (e) { }
+  if (!d || d.app !== '30-dney-nabor' || !Array.isArray(d.cards)) { toast('Не получилось загрузить вопросы. Проверь интернет и открой ссылку ещё раз'); return; }
+  const subj = String(d.subject || 'Вопросы').slice(0, 40);
+  if (!S) newState(null, subj);
+  let ex = S.exams.find(e => (e.name || '').trim().toLowerCase() === subj.toLowerCase());
+  if (!ex) { ex = { id: S.nextEx++, name: subj, date: '' }; S.exams.push(ex); }
+  const have = new Set(S.cards.filter(c => c.ex === ex.id).map(c => normQ(c.q) + '|' + normQ(c.a || ''))), t = todayStr();
+  d.cards.filter(c => c && c.q && c.a && !have.has(normQ(c.q) + '|' + normQ(c.a))).slice(0, 1000).forEach(c => {
+    const card = { id: S.nextId++, q: String(c.q), a: String(c.a), box: 0, due: t, ex: ex.id };
+    if (Array.isArray(c.w) && c.w.length) card.w = c.w.map(String);
+    S.cards.push(card);
+  });
+  planNew(); initGrowth(); save();
+  history.replaceState(null, '', location.pathname); // обновление страницы не начинает тест заново
+  touched = true; // тест уже идёт: автообновление его не прервёт
+  stopRuns(); mem.active = false; tab = 'memory'; memFilter = String(ex.id);
+  if (hasAccess()) quizStart(); else go();
+}
 /* ===== билеты из файла: Word (.docx) или текст. Всё читается на телефоне, файл никуда не уходит ===== */
 async function unzipText(buf, names) {
   const v = new DataView(buf), out = {};
@@ -2282,9 +2311,7 @@ const A = {
   onboard() {
     const exam = $('#obExam').value || null, subj = $('#obSubj').value.trim();
     if (exam && exam < todayStr()) { toast('Эта дата уже прошла'); return; }
-    S = { v: 1, created: todayStr(), exam, name: '', unlocked: false, cards: [], done: {}, hist: { math: [], stroop: [], span: [] }, nextId: 1,
-      exams: exam || subj ? [{ id: 1, name: subj, date: exam || '' }] : [], nextEx: 2, xp: 0 };
-    migrate(); save(); tab = 'today'; go();
+    newState(exam, subj); save(); tab = 'today'; go();
   },
   toggle(el) {
     if (!hasAccess()) return;
@@ -2526,6 +2553,7 @@ document.addEventListener('submit', e => {
 });
 initGrowth(); if (S) save();
 render();
+openSet();
 /* свежая версия: сверяем дату страницы с сайтом. Нужно и внутри Telegram, где sw.js может не работать.
    Обновляемся, только если человек ещё ничего не нажал или вернулся на главную, чтобы не прервать занятие */
 let touched = false, updAt = 0;
