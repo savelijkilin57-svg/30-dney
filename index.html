@@ -371,6 +371,19 @@ select{font:inherit;width:100%;padding:12px 14px;border:1.5px solid var(--line2)
 .grades .btn.gz{font:600 14px var(--body)}
 .tfb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
 .tfb .btn{padding:16px 8px}
+/* тест с вариантами */
+.qz{display:grid;gap:10px;margin-top:16px}
+.qo{appearance:none;display:flex;align-items:flex-start;gap:12px;width:100%;min-height:56px;padding:14px;border:2px solid var(--line2);border-radius:12px;background:#fff;color:var(--text);font:500 16px/1.4 var(--body);text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.qo>span{flex:1;min-width:0}
+.qo>i{flex:none;width:26px;height:26px;border-radius:50%;background:var(--surf2);font:600 14px/26px var(--body);text-align:center}
+.qo>i svg{width:16px;height:16px;margin-top:5px;stroke-width:2.8}
+.qo small{display:block;font-size:13px;font-weight:600;margin-top:4px}
+.qo[disabled]{cursor:default;opacity:.55}
+.qo.ok,.qo.no{opacity:1}
+.qo.ok{background:#DDF1E5;border-color:var(--good)}.qo.ok>i{background:var(--good);color:#fff}.qo.ok small{color:var(--good)}
+.qo.no{background:#FBE3E0;border-color:var(--bad)}.qo.no>i{background:var(--bad);color:#fff}.qo.no small{color:var(--bad)}
+.mini.qzm i{height:48px;opacity:1}
+.mini.qzm i:nth-child(1){background:var(--good)}
 #tfBar{transition:width .2s linear}
 #tfBar.low{background:var(--bad)}
 .mini.tfm i{height:48px;opacity:1}
@@ -533,7 +546,7 @@ let tab = 'today';
 function migrate() {
   if (!S) return;
   S.cards = S.cards || []; S.done = S.done || {}; S.hist = S.hist || {};
-  ['math', 'stroop', 'span', 'pairs', 'tf', 'schulte'].forEach(k => { S.hist[k] = S.hist[k] || []; });
+  ['math', 'stroop', 'span', 'pairs', 'tf', 'schulte', 'quiz'].forEach(k => { S.hist[k] = S.hist[k] || []; });
   S.grades = S.grades || [];
   if (!S.dev) S.dev = newDev();
   if (!Array.isArray(S.exams)) S.exams = S.exam ? [{ id: 1, name: '', date: S.exam }] : [];
@@ -924,6 +937,7 @@ let memFilter = 'all';
 function inFilter(c) { return memFilter === 'all' || (memFilter === '0' ? !examById(c.ex) : c.ex === Number(memFilter)); }
 function fCards() { return S.cards.filter(inFilter); }
 function viewMemory() {
+  if (qz.active) return viewQuiz();
   if (tf.active) return viewTF();
   if (pr.active) return viewPairs();
   if (mem.active) return viewMemSession();
@@ -955,9 +969,14 @@ function viewMemory() {
     <small>${tc >= 4 ? 'Минута на скорость: подходит ли ответ к вопросу.' : 'Нужно хотя бы 4 вопроса с ответами.'}</small>
     ${tb !== null ? `<small class="rec">Рекорд: ${tb} ${plural(tb, ['верный', 'верных', 'верных'])}</small>` : ''}</div>
     <button class="btn ghost sm" data-act="tfstart" ${tc >= 4 ? '' : 'disabled'}>Играть</button></div>` : '';
+  const qn = quizPool().length, ql = (S.hist.quiz || []).slice(-1)[0];
+  const quizGame = cards.length ? `<div class="game sec"><div class="mini qzm" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="t"><b>Тест</b>
+    <small>${qn >= 4 ? 'Выбери ответ из четырёх и сразу увидишь, какой правильный.' : 'Нужно хотя бы 4 вопроса с разными ответами.'}</small>
+    ${ql ? `<small class="rec">Прошлый раз: ${ql.ok} из ${ql.n}, оценка ${ql.g}</small>` : ''}</div>
+    <button class="btn ghost sm" data-act="qzstart" ${qn >= 4 ? '' : 'disabled'}>Начать</button></div>` : '';
   return `<h1>Билеты</h1>
   <p class="lead">Вставь вопросы к экзамену. Что помнишь, будет попадаться реже, что забываешь, чаще. К экзамену всё повторится несколько раз.</p>
-  ${chips}${top}${cards.length ? viewPlan(cards) : ''}${game}${tfGame}
+  ${chips}${top}${cards.length ? viewPlan(cards) : ''}${quizGame}${game}${tfGame}
   <section class="sec add"><h2>Добавить вопросы</h2>
     ${S.exams.length ? `<select id="cardsEx" aria-label="К какому экзамену"><option value="0">Без предмета</option>${S.exams.map(e => `<option value="${e.id}" ${memFilter === String(e.id) ? 'selected' : ''}>${esc(exName(e))}${e.date ? ', ' + dayMonth(e.date) : ''}</option>`).join('')}</select>` : ''}
     <textarea id="cardsIn" rows="6" aria-label="Вопросы, по одному в строке" placeholder="Что такое инфляция — рост общего уровня цен&#10;Законы Ньютона&#10;Крещение Руси :: 988 год"></textarea>
@@ -1544,6 +1563,74 @@ function schulteTap(el) {
   }
 }
 
+/* ===== тест: вопрос и 4 ответа, неверные берём из других билетов ===== */
+const qz = { active: false, done: false, ids: [], i: 0, opts: [], pick: null, ok: 0, wrong: [], redo: false };
+/* вопросы с ответом, по одному на каждый разный ответ; пометка «проверить по конспекту» ответом не считается */
+function quizPool() {
+  const seen = new Set();
+  return shuffle(fCards().filter(c => c.a)).filter(c => { const k = normQ(c.a); if (k === 'проверить по конспекту' || seen.has(k)) return false; seen.add(k); return true; });
+}
+function quizStart(ids) {
+  const pool = quizPool();
+  if (pool.length < 4) { toast('Нужно хотя бы 4 вопроса с разными ответами'); return; }
+  Object.assign(qz, { active: true, done: false, ids: ids || pool.slice(0, 10).map(c => c.id), i: 0, ok: 0, wrong: [], redo: !!ids });
+  quizDeal(); go(); window.scrollTo(0, 0);
+}
+function quizDeal() {
+  const c = S.cards.find(x => x.id === qz.ids[qz.i]), k = normQ(c.a);
+  const o = quizPool().filter(x => normQ(x.a) !== k);
+  const near = o.filter(x => x.ex === c.ex), far = o.filter(x => x.ex !== c.ex); // сначала ответы того же предмета
+  qz.opts = shuffle([{ a: c.a, ok: true }].concat(near.concat(far).slice(0, 3).map(x => ({ a: x.a, ok: false }))));
+  qz.pick = null;
+}
+function quizAnswer(i) {
+  if (!qz.active || qz.done || qz.pick !== null) return;
+  qz.pick = i;
+  if (qz.opts[i].ok) { qz.ok++; beep(880, .12); }
+  else {
+    buzz(40);
+    const c = S.cards.find(x => x.id === qz.ids[qz.i]), t = todayStr();
+    qz.wrong.push(c.id);
+    if (!c.seen) c.seen = t;
+    c.rev = t; c.box = 0; c.due = t; save(); // ошибся: вопрос вернётся в повторение сегодня
+  }
+  render();
+  const n = $('#qzNext'); if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); }
+}
+function quizGrade() { const p = qz.ok / qz.ids.length; return p >= .9 ? 5 : p >= .7 ? 4 : p >= .5 ? 3 : 2; }
+function quizNext() {
+  if (!qz.active || qz.done || qz.pick === null) return;
+  qz.i++;
+  if (qz.i < qz.ids.length) quizDeal();
+  else {
+    qz.done = true;
+    if (!qz.redo) S.hist.quiz.push({ d: todayStr(), ok: qz.ok, n: qz.ids.length, g: quizGrade() });
+    save(); ev({ type: 'quiz', ok: qz.ok }, qz.redo ? 0 : 5);
+  }
+  go(); window.scrollTo(0, 0);
+}
+function viewQuiz() {
+  const n = qz.ids.length;
+  if (qz.done) {
+    const w = qz.wrong.map(id => S.cards.find(c => c.id === id)).filter(Boolean);
+    return `<div class="stage win"><div class="label">${qz.redo ? 'Работа над ошибками' : 'Тест'}</div>
+    <div class="big xgr">${quizGrade()}</div><div class="muted">Верно ${qz.ok} из ${n}</div>
+    <div class="gap" style="justify-content:center;margin-top:20px">${w.length ? '<button class="btn" data-act="qzredo">Повторить ошибки</button>' : ''}<button class="btn ${w.length ? 'ghost' : ''}" data-act="qzstart">Новый тест</button><button class="btn ghost" data-act="qzexit">Назад</button></div></div>
+    ${w.length ? `<section class="sec"><h2>Ошибки</h2><ul class="clist">${w.map(c => `<li><span>${esc(c.q)} <span class="muted">— ${esc(c.a)}</span></span></li>`).join('')}</ul><p class="hint">Эти вопросы вернулись в повторение на сегодня.</p></section>` : ''}`;
+  }
+  const c = S.cards.find(x => x.id === qz.ids[qz.i]), ans = qz.pick !== null;
+  const opt = (o, i) => {
+    const st = !ans ? '' : o.ok ? 'ok' : i === qz.pick ? 'no' : '';
+    const note = st === 'ok' ? (i === qz.pick ? 'Верно' : 'Правильный ответ') : st === 'no' ? 'Твой ответ, неверно' : '';
+    return `<button class="qo ${st}" data-act="qzans" data-i="${i}" ${ans ? 'disabled' : ''}><i>${st ? ic(st === 'ok' ? 'check' : 'x') : 'АБВГ'[i]}</i><span>${esc(st === 'ok' ? o.a : short(o.a, 160))}${note ? `<small>${note}</small>` : ''}</span></button>`;
+  };
+  return `<div class="topbar">${backBtn('qzexit')}<span>${qz.i + 1} / ${n}</span></div>
+  <div class="thin"><div style="width:${(qz.i + (ans ? 1 : 0)) / n * 100}%"></div></div>
+  <div class="paper"><div class="label">Вопрос</div><div class="q">${esc(c.q)}</div></div>
+  <div class="qz">${qz.opts.map(opt).join('')}</div>
+  ${ans ? `<button class="btn wide" id="qzNext" data-act="qznext" style="margin-top:16px">${qz.i + 1 < n ? 'Дальше' : 'Узнать оценку'}</button>` : ''}`;
+}
+
 /* ===== игра «Верно или нет» ===== */
 const tf = { active: false, done: false, end: 0, ok: 0, bad: 0, run: 0, cur: null, int: null, rec: false, first: false, fresh: false };
 function tfPool() { return fCards().filter(c => c.a); }
@@ -1879,6 +1966,7 @@ function stopRuns() {
   clearInterval(bre.int); bre.running = false; bre.phase = -1;
   clearInterval(pr.int); pr.active = false;
   clearInterval(tf.int); tf.active = false;
+  qz.active = false;
   clearInterval(exm.int); clearTimeout(exm.to); exm.early = false; if (exm.phase !== 'done') exm.phase = 'idle';
 }
 
@@ -2013,6 +2101,11 @@ const A = {
     shareTo(`Мой результат в упражнении «${DUEL_T[r.ex]}»${r.lvl > 1 ? ' (уровень ' + r.lvl + ')' : ''}: ${val}. Сможешь лучше? Первые ${CONFIG.trialDays} ${plural(CONFIG.trialDays, ['день', 'дня', 'дней'])} бесплатно.`,
       shareLink() + '#vyzov=' + r.ex + ':' + r.n + (r.lvl > 1 ? ':' + r.lvl : ''));
   },
+  qzstart() { quizStart(); },
+  qzredo() { quizStart(shuffle(qz.wrong.slice())); },
+  qzexit() { qz.active = false; go(); window.scrollTo(0, 0); },
+  qzans(el) { quizAnswer(Number(el.dataset.i)); },
+  qznext() { quizNext(); },
   tfstart() { tfStart(); },
   tfexit() { clearInterval(tf.int); tf.active = false; go(); },
   tfans(el) { tfAnswer(Number(el.dataset.v)); },
