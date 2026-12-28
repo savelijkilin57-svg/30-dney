@@ -223,7 +223,11 @@ details[open] summary{color:var(--text)}
 .mini i:nth-child(4){opacity:.35}
 
 .pairs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.tile{min-height:84px;padding:12px;border-radius:12px;border:0;background:var(--paper);color:var(--paper-ink);font:inherit;font-size:14.5px;line-height:1.32;text-align:left;cursor:pointer;word-wrap:break-word;box-shadow:inset 0 0 0 2px transparent;transition:opacity .25s,box-shadow .15s,transform .15s}
+.pairs.long{grid-template-columns:minmax(0,1fr)}
+.pairs.long .tile{min-height:56px;font-size:15px}
+.pairs.long .tile.q{font-size:18px;font-weight:600;cursor:default;margin-bottom:6px}
+.pairs.long .tile.q small{font-size:13px}
+.tile{overflow-wrap:anywhere;min-height:84px;padding:12px;border-radius:12px;border:0;background:var(--paper);color:var(--paper-ink);font:inherit;font-size:14.5px;line-height:1.32;text-align:left;cursor:pointer;word-wrap:break-word;box-shadow:inset 0 0 0 2px transparent;transition:opacity .25s,box-shadow .15s,transform .15s}
 .tile small{display:block;font-size:12px;color:var(--paper-mut);font-weight:600;margin-bottom:4px}
 .tile.a{background:#E2DCCB}
 .tile.sel{box-shadow:inset 0 0 0 2.5px var(--lamp),0 0 0 4px rgba(242,193,78,.25);transform:translateY(-2px)}
@@ -981,7 +985,8 @@ function viewMemory() {
     ${S.exams.length ? `<select id="cardsEx" aria-label="К какому экзамену"><option value="0">Без предмета</option>${S.exams.map(e => `<option value="${e.id}" ${memFilter === String(e.id) ? 'selected' : ''}>${esc(exName(e))}${e.date ? ', ' + dayMonth(e.date) : ''}</option>`).join('')}</select>` : ''}
     <textarea id="cardsIn" rows="6" aria-label="Вопросы, по одному в строке" placeholder="Что такое инфляция — рост общего уровня цен&#10;Законы Ньютона&#10;Крещение Руси :: 988 год"></textarea>
     <p class="hint">По одному вопросу в строке. Ответ можно дописать через « — » или «::». Без ответа тоже работает: вспоминаешь и проговариваешь сам.</p>
-    <button class="btn" data-act="addcards" style="margin-top:12px">Добавить</button></section>
+    <div class="gap" style="margin-top:12px"><button class="btn" data-act="addcards">Добавить</button><label class="btn ghost filebtn">Загрузить из файла<input type="file" id="docIn" accept=".docx,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" hidden></label></div>
+    <p class="hint">Файл подойдёт Word (.docx) или текстовый (.txt). Вопросы появятся в поле: проверь их и нажми «Добавить».</p></section>
   ${viewAI(cards)}
   ${viewSwap(cards)}
   ${list}`;
@@ -1043,11 +1048,13 @@ function pairsBest() { const h = S.hist.pairs || []; return h.length ? Math.min(
 function pairsStart() {
   const pool = shuffle([...pairCards()]).slice(0, 6);
   if (pool.length < 3) return;
+  const long = pool.some(c => c.q.length > 90 || c.a.length > 90); // длинные билеты: на экране один вопрос целиком и ответы под ним
   clearInterval(pr.int);
   Object.assign(pr, {
-    active: true, done: false, sel: null, matched: [], bad: null, err: 0, t0: Date.now(), t: 0, deal: true, combo: 0, rec: false, first: false, fresh: false,
+    long, active: true, done: false, sel: null, matched: [], bad: null, err: 0, t0: Date.now(), t: 0, deal: true, combo: 0, rec: false, first: false, fresh: false,
     tiles: shuffle(pool.flatMap(c => [{ k: 'q', id: c.id, text: c.q }, { k: 'a', id: c.id, text: c.a }]))
   });
+  if (long) pairsDeal();
   go(); pr.deal = false; window.scrollTo(0, 0);
   pr.int = setInterval(() => { const e = $('#prTime'); if (e) e.textContent = fmt((Date.now() - pr.t0) / 1000); }, 250);
 }
@@ -1062,18 +1069,33 @@ function viewPairs() {
   }
   const left = (pr.tiles.length - pr.matched.length) / 2;
   return `<div class="topbar">${backBtn('pexit')}<span>Осталось пар: <b id="prLeft">${left}</b></span><span class="mono" id="prTime">${fmt((Date.now() - pr.t0) / 1000)}</span></div>
-  <p class="hint" style="margin:0 0 12px">Нажми вопрос, потом ответ к нему. Или наоборот.</p>
-  <div class="pairs ${pr.deal ? 'deal' : ''}">${pr.tiles.map((t, i) => {
+  <p class="hint" style="margin:0 0 12px">${pr.long ? 'Выбери ответ к этому вопросу.' : 'Нажми вопрос, потом ответ к нему. Или наоборот.'}</p>
+  <div class="pairs ${pr.long ? 'long' : ''} ${pr.deal ? 'deal' : ''}">${pairsGrid()}</div>`;
+}
+/* следующий вопрос для длинных билетов: свой ответ и один-два чужих */
+function pairsDeal() {
+  const T = pr.tiles, ids = T.map((t, i) => i);
+  pr.cur = ids.find(i => T[i].k === 'q' && !pr.matched.includes(i));
+  const own = ids.find(i => T[i].k === 'a' && T[i].id === T[pr.cur].id);
+  const rest = shuffle(ids.filter(i => T[i].k === 'a' && normQ(T[i].text) !== normQ(T[own].text)));
+  const len = [own, ...rest.slice(0, 2)].reduce((n, i) => n + T[i].text.length, 0);
+  pr.show = shuffle([own, ...rest.slice(0, len > 600 ? 1 : 2)]); // большие ответы: два вместо трёх, чтобы меньше листать
+}
+function pairsGrid() {
+  const tile = (t, i) => {
     const cls = ['tile', t.k];
-    if (pr.matched.includes(i)) cls.push('ok');
+    if (!pr.long && pr.matched.includes(i)) cls.push('ok');
     if (pr.sel === i) cls.push('sel');
     if (pr.bad && pr.bad.includes(i)) cls.push('no');
-    return `<button class="${cls.join(' ')}" data-act="ptile" data-i="${i}" ${pr.deal ? `style="animation-delay:${i * 40}ms"` : ''} ${pr.sel === i ? 'aria-pressed="true"' : ''}><small>${t.k === 'q' ? 'вопрос' : 'ответ'}</small>${esc(short(t.text))}</button>`;
-  }).join('')}</div>`;
+    return `<button class="${cls.join(' ')}" data-act="ptile" data-i="${i}" ${pr.deal ? `style="animation-delay:${i * 40}ms"` : ''} ${pr.sel === i ? 'aria-pressed="true"' : ''}><small>${t.k === 'q' ? 'вопрос' : 'ответ'}</small>${esc(t.text)}</button>`;
+  };
+  if (!pr.long) return pr.tiles.map(tile).join('');
+  return [pr.cur, ...pr.show].map(i => tile(pr.tiles[i], i)).join('');
 }
 function pairsTap(i) {
-  if (pr.bad || pr.done || pr.matched.includes(i)) return;
+  if (pr.bad || pr.done || pr.matched.includes(pr.long ? pr.cur : i)) return;
   const t = pr.tiles[i];
+  if (pr.long) { if (t.k === 'q') return; pr.sel = pr.cur; }
   if (pr.sel === null || pr.sel === i || pr.tiles[pr.sel].k === t.k) { pr.sel = pr.sel === i ? null : i; render(); return; }
   const s = pr.tiles[pr.sel], q = s.k === 'q' ? s : t, a = s.k === 'a' ? s : t;
   const card = S.cards.find(c => c.id === q.id);
@@ -1094,7 +1116,7 @@ function pairsTap(i) {
       setTimeout(() => { if (pr.active && tab === 'memory') { pr.done = true; pr.fresh = true; go(); } }, RM.matches ? 0 : 520);
       return;
     }
-    setTimeout(() => { if (pr.active && !pr.done && tab === 'memory') render(); }, RM.matches ? 0 : 430);
+    setTimeout(() => { if (pr.active && !pr.done && tab === 'memory') { if (pr.long) { pairsDeal(); window.scrollTo(0, 0); } render(); } }, RM.matches ? 0 : 430);
   } else {
     pr.err++; pr.combo = 0; pr.bad = [pr.sel, i]; pr.sel = null; buzz(30); render();
     setTimeout(() => { pr.bad = null; if (pr.active && tab === 'memory') render(); }, 450);
@@ -1622,7 +1644,7 @@ function viewQuiz() {
   const opt = (o, i) => {
     const st = !ans ? '' : o.ok ? 'ok' : i === qz.pick ? 'no' : '';
     const note = st === 'ok' ? (i === qz.pick ? 'Верно' : 'Правильный ответ') : st === 'no' ? 'Твой ответ, неверно' : '';
-    return `<button class="qo ${st}" data-act="qzans" data-i="${i}" ${ans ? 'disabled' : ''}><i>${st ? ic(st === 'ok' ? 'check' : 'x') : 'АБВГ'[i]}</i><span>${esc(st === 'ok' ? o.a : short(o.a, 160))}${note ? `<small>${note}</small>` : ''}</span></button>`;
+    return `<button class="qo ${st}" data-act="qzans" data-i="${i}" ${ans ? 'disabled' : ''}><i>${st ? ic(st === 'ok' ? 'check' : 'x') : 'АБВГ'[i]}</i><span>${esc(o.a)}${note ? `<small>${note}</small>` : ''}</span></button>`;
   };
   return `<div class="topbar">${backBtn('qzexit')}<span>${qz.i + 1} / ${n}</span></div>
   <div class="thin"><div style="width:${(qz.i + (ans ? 1 : 0)) / n * 100}%"></div></div>
@@ -1940,6 +1962,100 @@ function viewSwap(cards) {
     <p class="hint" style="margin:0 0 12px">Отправь вопросы одногруппникам файлом в чат, они добавят их себе. ${ex ? `Уйдут вопросы по предмету «${esc(exName(ex))}».` : 'Уйдут все вопросы из списка ниже. Чтобы отправить один предмет, выбери его сверху.'}</p>
     <div class="gap"><button class="btn ghost sm" data-act="setsend" ${cards.length ? '' : 'disabled'}>Отправить вопросы</button><label class="btn ghost sm filebtn">Добавить из файла<input type="file" id="setIn" accept=".json,application/json" hidden></label></div></section>`;
 }
+/* ===== билеты из файла: Word (.docx) или текст. Всё читается на телефоне, файл никуда не уходит ===== */
+async function unzipText(buf, names) {
+  const v = new DataView(buf), out = {};
+  let e = buf.byteLength - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('zip');
+  let p = v.getUint32(e + 16, true);
+  for (let n = v.getUint16(e + 10, true); n > 0 && v.getUint32(p, true) === 0x02014b50; n--) {
+    const len = v.getUint16(p + 28, true), name = new TextDecoder().decode(new Uint8Array(buf, p + 46, len));
+    if (names.includes(name)) {
+      const at = v.getUint32(p + 42, true), from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+      const data = new Uint8Array(buf, from, v.getUint32(p + 20, true));
+      out[name] = v.getUint16(p + 10, true) === 0 ? new TextDecoder().decode(data)
+        : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    p += 46 + len + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
+}
+/* строки файла: { t: текст, n: строка пронумерована }. Номера списков Word в тексте не лежат, их берём из разметки */
+async function docxLines(buf) {
+  const z = await unzipText(buf, ['word/document.xml', 'word/numbering.xml', 'word/styles.xml']);
+  if (!z['word/document.xml']) throw new Error('docx');
+  const xml = t => new DOMParser().parseFromString(t || '<x/>', 'application/xml');
+  const all = (n, tag) => [...n.getElementsByTagName('w:' + tag)], one = (n, tag) => n && n.getElementsByTagName('w:' + tag)[0], val = n => n ? n.getAttribute('w:val') : null;
+  const num = xml(z['word/numbering.xml']), abs = {}, fmts = {}, styles = {};
+  all(num, 'abstractNum').forEach(a => { const l = all(a, 'lvl').find(x => x.getAttribute('w:ilvl') === '0'); abs[a.getAttribute('w:abstractNumId')] = val(one(l, 'numFmt')); });
+  all(num, 'num').forEach(a => { fmts[a.getAttribute('w:numId')] = abs[val(one(a, 'abstractNumId'))]; });
+  all(xml(z['word/styles.xml']), 'style').forEach(s => { const id = val(one(s, 'numId')); if (id) styles[s.getAttribute('w:styleId')] = id; });
+  const text = p => [...p.getElementsByTagName('*')].map(x => x.nodeName === 'w:t' ? x.textContent : x.nodeName === 'w:tab' && x.parentNode.nodeName === 'w:r' ? ' ' : x.nodeName === 'w:br' ? '\n' : '').join('').replace(/\u00a0/g, ' ');
+  const isNum = p => {
+    const pr = one(p, 'numPr'), lvl = pr ? val(one(pr, 'ilvl')) || '0' : '0', id = pr && one(pr, 'numId') ? val(one(pr, 'numId')) : styles[val(one(p, 'pStyle'))];
+    return !!id && id !== '0' && lvl === '0' && !!fmts[id] && fmts[id] !== 'bullet' && fmts[id] !== 'none';
+  };
+  const out = [];
+  const walk = box => [...box.children].forEach(x => {
+    if (x.nodeName === 'w:p') text(x).split('\n').forEach((t, i) => out.push({ t, n: i === 0 && isNum(x) }));
+    else if (x.nodeName === 'w:tbl') all(x, 'tr').forEach(tr => { // таблица: вопрос в одном столбце, ответ в следующем
+      const c = all(tr, 'tc').map(tc => all(tc, 'p').map(text).join(' ').replace(/\s+/g, ' ').trim());
+      if (c.length > 1 && /^(№.*|\d*[.)]?)$/.test(c[0])) c.shift();
+      if (/^(вопрос|билет)[а-яё ]*$/i.test(c[0] || '')) return;
+      const a = c.slice(1).filter(Boolean).join(' ');
+      if (c[0]) out.push({ t: a ? c[0] + ' :: ' + a : c[0], n: true, row: true });
+    });
+    else if (x.nodeName === 'w:sdt' || x.nodeName === 'w:sdtContent') walk(x);
+  });
+  walk(one(xml(z['word/document.xml']), 'body'));
+  return out;
+}
+function plainText(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1251').decode(buf); } // старый Блокнот
+}
+/* строки файла → «вопрос :: ответ». Абзацы под пронумерованным вопросом считаем ответом, если так у большинства вопросов */
+function linesToCards(lines) {
+  const NUM = /^\d{1,3}\s*[.)]\s*(?=\D)/, L = [];
+  lines.forEach(l => {
+    const t = l.t.replace(/\s+/g, ' ').trim();
+    if (!t || /^(экзаменационный )?билет\s*(№|n|#)?\s*\d+\s*[.:]?$/i.test(t) || /^\d+$/.test(t)) return;
+    const n = l.n || NUM.test(t), last = L[L.length - 1];
+    if (!n && last && !last.row && /^[a-zа-яё(]/.test(t)) { last.t += ' ' + t; return; } // перенос строки посреди предложения
+    L.push({ t: t.replace(NUM, '').trim(), n, row: l.row });
+  });
+  const nums = L.filter(l => l.n).length;
+  if (nums < 3 || L.some(l => !l.row && l.t.includes('::'))) return L.map(l => l.t);
+  const G = []; // заголовок до первого номера пропускаем
+  L.forEach(l => { if (l.n) G.push({ q: l.t, rest: [] }); else if (G.length) G[G.length - 1].rest.push(l.t); });
+  const withA = G.filter(g => g.rest.length).length >= nums / 2;
+  return G.flatMap(g => !g.rest.length ? [g.q] : withA && !g.q.includes('::') ? [g.q + ' :: ' + short(g.rest.join(' '), 1000)] : [g.q, ...g.rest]);
+}
+async function importDoc(file) {
+  if (file.size > 15e6) { toast('Файл слишком большой. Оставь в нём только вопросы'); return; }
+  let out;
+  try {
+    const buf = await file.arrayBuffer(), h = [...new Uint8Array(buf.slice(0, 4))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (h === '25504446') { toast('PDF пока не читаю. Скопируй из него вопросы и вставь в поле'); return; }
+    if (h === 'd0cf11e0') { toast('Это старый Word (.doc). Сохрани его как .docx и загрузи снова'); return; }
+    if (h === '504b0304') {
+      if (!('DecompressionStream' in window)) { toast('Обнови браузер или скопируй вопросы из файла в поле'); return; }
+      out = linesToCards(await docxLines(buf));
+    } else {
+      const t = plainText(buf);
+      if (t.includes('\0')) { toast('Подойдёт только Word (.docx) или текст (.txt)'); return; }
+      if (/^\s*\{/.test(t) && t.includes('30-dney-nabor')) { importSet(file); return; }
+      out = linesToCards(t.split(/\r?\n/).map(t => ({ t })));
+    }
+  } catch (e) { toast('Не получилось прочитать файл. Подойдёт Word (.docx) или текст (.txt)'); return; }
+  const n = parseCards(out.join('\n')), box = $('#cardsIn');
+  if (!n.length) { toast('В файле нет текста. Если там фото, перепиши вопросы в поле'); return; }
+  if (!box) return; // пока читали файл, открыли другую вкладку
+  box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + out.join('\n'); box.rows = 12;
+  const a = n.filter(c => c.a).length;
+  toast(`Вопросов: ${n.length}${a ? ', с ответами: ' + a : ''}. Проверь и нажми «Добавить»`);
+}
 function importSet(file) {
   const rd = new FileReader();
   rd.onload = () => {
@@ -2194,6 +2310,7 @@ function restoreFrom(file) {
 document.addEventListener('change', e => {
   if (e.target.id === 'setSound') { S.mute = !e.target.checked; save(); toast(S.mute ? 'Звуки выключены' : 'Звуки включены'); }
   if (e.target.id === 'restoreIn' && e.target.files && e.target.files[0]) { restoreFrom(e.target.files[0]); e.target.value = ''; }
+  if (e.target.id === 'docIn' && e.target.files && e.target.files[0]) { importDoc(e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'setIn' && e.target.files && e.target.files[0]) { importSet(e.target.files[0]); e.target.value = ''; }
 });
 document.addEventListener('click', e => {
