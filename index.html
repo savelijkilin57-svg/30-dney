@@ -386,6 +386,7 @@ select{font:inherit;width:100%;padding:12px 14px;border:1.5px solid var(--line2)
 .qo.ok,.qo.no{opacity:1}
 .qo.ok{background:#DDF1E5;border-color:var(--good)}.qo.ok>i{background:var(--good);color:#fff}.qo.ok small{color:var(--good)}
 .qo.no{background:#FBE3E0;border-color:var(--bad)}.qo.no>i{background:var(--bad);color:#fff}.qo.no small{color:var(--bad)}
+.q.lng{font-size:16px;line-height:1.42;font-weight:500}
 .mini.qzm i{height:48px;opacity:1}
 .mini.qzm i:nth-child(1){background:var(--good)}
 #tfBar{transition:width .2s linear}
@@ -848,7 +849,158 @@ function focusTick() {
 /* ===== ПАМЯТЬ ===== */
 const INTERVALS = [1, 1, 2, 4, 7, 14];
 const mem = { active: false, queue: [], i: 0, shown: false, again: {} };
+/* готовый тест: «? вопрос», «+ верный ответ», «- неверный». Понимает и вопросы с номерами, и разметку <question>/<variant> (там верный первый) */
+function parseTest(text) {
+  const L = text.replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim());
+  const Q = /^(?:\?|<*question\d*\s*>+)\s*/i, V = /^<*variant\d*\s*>+\s*/i, OK = /^\+\s*/, NO = /^[-–—−]\s*/;
+  const marked = L.some(l => Q.test(l)), blind = L.some((l, i) => /^\?/.test(l) && (NO.test(L[i + 1] || '') || OK.test(L[i + 1] || ''))); // blind: вариантов без верного или ответа без вариантов тоже достаточно
+  if (!blind && !L.some((l, i) => (OK.test(l) && L.slice(i + 1, i + 9).some(x => NO.test(x))) || (NO.test(l) && L.slice(i + 1, i + 9).some(x => OK.test(x)))) && L.filter(l => V.test(l)).length < 2) return null;
+  const out = [];
+  let cur = null, last = null, gap = false;
+  const start = t => { cur = { q: t, a: [], w: [], byTag: false }; last = null; out.push(cur); };
+  const opt = (t, ok) => { if (!cur || !t) return; last = { t }; (ok ? cur.a : cur.w).push(last); };
+  L.forEach(l => {
+    if (!l) { gap = true; return; }
+    const any = cur && cur.a.length + cur.w.length;
+    if (Q.test(l)) start(l.replace(Q, ''));
+    else if (V.test(l)) { if (cur && !any) cur.byTag = true; opt(l.replace(V, ''), !any); }
+    else if (OK.test(l)) opt(l.replace(OK, ''), !(cur && cur.byTag)); // верный уже взят из разметки, второй «+» сдвинут
+    else if (NO.test(l)) opt(l.replace(NO, ''), false);
+    else if (marked) { if (cur) { if (!any) cur.q += ' ' + l; else if (last && !gap) last.t += ' ' + l; } } // шапка до первого вопроса не нужна
+    else if (cur && !any && !gap && !/^\d+\s*[.)]/.test(l)) cur.q += ' ' + l;
+    else if (any && last && !gap && /^[a-zа-яё(]/.test(l)) last.t += ' ' + l;
+    else start(l);
+    gap = false;
+  });
+  const cut = t => t.replace(/^[a-zа-яё]\)\s*/i, '').trim();
+  return out.map(c => {
+    const a = c.a.map(x => cut(x.t)).filter(Boolean).join('; '), seen = new Set([a.toLowerCase()]);
+    const w = c.w.map(x => cut(x.t)).filter(t => { const k = t.toLowerCase(); if (!t || seen.has(k)) return false; seen.add(k); return true; });
+    return { q: c.q.replace(/^\d+\s*[.)]\s*/, '').trim(), a, w };
+  }).filter(c => c.q && (c.a || marked));
+}
+/* тест в любом оформлении: сами ищем вопросы, варианты и верный ответ.
+   Вопросы: с номером, «Вопрос 1», через пустую строку. Варианты: а) б) в), 1) 2), маркеры, просто строки.
+   Верный: + * ✓ «(верно)», «Ответ: б», ключ в конце, выделение в Word. Если это не тест, возвращаем null */
+const CYR = 'абвгдежз', LAT = 'abcdefgh';
+function keyPairs(t) {
+  const re = /\s*(\d{1,3})\s*([-–—.):]?)\s*([а-зa-h]|\d)((?:\s*,\s*[а-зa-h](?![а-яёa-z]))*)(?![а-яёa-z\d])\s*[;,.|)]*\s*/iy, out = [];
+  while (re.lastIndex < t.length) { const m = re.exec(t); if (!m || (/\d/.test(m[3]) && !/[-–—:]/.test(m[2]))) return null; out.push([Number(m[1]), m[3] + m[4]]); }
+  return out.length ? out : null;
+}
+function parseQuiz(src) {
+  const NUM = /^(\d{1,3})\s*([.)])\s*(?=\D)/, QM = /^(?:\?\s*|<*question\d*\s*>+\s*|(?:вопрос|задание|задача|№)\s*№?\s*(\d{1,3})\s*[.:)–—-]?\s*|(?:вопрос|задание)\s*:\s*)/i;
+  const LT = /^([+*✓✔☑]?)\s*\(?([a-zа-яё])\s*([).])\s*(.*)$/i, OKM = /^[+✓✔☑]\s*/, BUL = /^[-–—•·▪○●◦□☐*]\s*/;
+  const END = /(?:\s\+|\s*\*+|\s*[✓✔☑]|\s*\((?:верно|верный|верный ответ|правильно|правильный|правильный ответ)\))\s*[;.,]?$/i;
+  const ANS = /^(?:правильный |верный )?ответ(?:ы)?\s*[:.–—-]\s*(.+)$/i, HEAD = /^(?:ключи?|ответы|правильные ответы|верные ответы|эталоны?)(?=[\s:.]|$)[^\d]*/i;
+  const ends = t => /[?:]$/.test(t), L = [];
+  let head = false;
+  src.forEach(l => {
+    let t = l.t.replace(/[\s\u00a0]+/g, ' ').trim();
+    if (!t) { L.push({ gap: true }); return; }
+    if (/^(экзаменационный )?билет\s*(№|n|#)?\s*\d+\s*[.:]?$/i.test(t) || /^(?:раздел|тема|глава|модуль|вариант|блок)\s*(?:№\s*)?\d+/i.test(t)) return;
+    const h = HEAD.test(t) && !ANS.test(t.replace(/^ответы/i, '')), rest = h ? t.replace(HEAD, '') : t, k = keyPairs(rest);
+    if (k && (h || head || (k.length >= 3 && !l.num))) { L.push({ key: k }); head = true; return; }
+    if (h && !rest) { head = true; return; }
+    head = false;
+    if (/(?:^|\s)[+*]?\(?[аa]\)\s*\S.*\s[+*]?\(?[бb]\)\s*\S/i.test(t)) t = t.replace(/\s+(?=[+*]?\(?[а-зa-h]\)\s*\S)/gi, '\n'); // варианты в одной строке
+    else if (/(?:^|\s)[АA]\.\s.*\s[БB]\.\s.*\s[ВBC]\.\s/.test(t)) t = t.replace(/\s+(?=[А-ЗA-H]\.\s)/g, '\n');
+    (ANS.test(t) ? t : t.replace(/\s+(?=(?:правильный |верный )?ответ:\s*\S)/i, '\n')).split('\n').forEach((x, i) => L.push({ t: x, num: i ? null : l.num, hot: l.hot || '' }));
+  });
+  const T = L.filter(l => l.t), typed = T.filter(l => NUM.test(l.t)), autos = T.filter(l => l.num && l.num.f === 'dec');
+  const autoQ = autos.length && (!typed.length || T.indexOf(autos[0]) < T.indexOf(typed[0])) ? autos[0].num.k : null; // чьи номера раньше, те и вопросы
+  const sep = !autoQ && typed.length ? NUM.exec(typed[0].t)[2] : null, numbered = !!(autoQ || sep || T.some(l => QM.test(l.t)));
+  const lettered = T.some(l => { const m = LT.exec(l.t); return m && /[бb]/i.test(m[2]); });
+  const out = []; let cur = null, last = null, gap = false, seg = 0, keyed = false;
+  const start = (t, n) => { if (keyed) { seg = out.length; keyed = false; } cur = { q: t ? [t] : [], n, o: [], loose: [] }; last = null; out.push(cur); };
+  const opt = (t, kind, ok, l, ch) => { last = { t, kind, ok, hot: l.hot, ch }; cur.o.push(last); };
+  L.forEach((l, i) => {
+    if (l.gap) { gap = true; return; }
+    if (l.key) {
+      const S1 = out.slice(seg), list = numbered ? S1 : S1.filter(c => c.o.length > 1 || c.loose.length > 1);
+      l.key.forEach(([n, v]) => { const c = numbered ? list.filter(x => x.n === n) : [list[n - 1]]; if (c.length === 1 && c[0]) c[0].key = v; });
+      keyed = true; cur = last = null; return;
+    }
+    const was = gap; gap = false;
+    let t = l.t, m;
+    if (cur && (m = ANS.exec(t))) { cur.ans = m[1]; return; }
+    if ((m = QM.exec(t))) { start(t.slice(m[0].length), m[1] ? Number(m[1]) : out.length - seg + 1); return; }
+    if (cur && l.num && l.num.f === 'let') { opt(t.replace(END, ''), 'let', END.test(t), l); return; }
+    if (cur && l.num && l.num.f === 'bul') { opt(t.replace(END, ''), 'weak', END.test(t), l); return; }
+    if (l.num && l.num.f === 'dec') {
+      if (l.num.k === autoQ || !cur) start(t, out.length - seg + 1); else opt(t.replace(END, ''), 'weak', END.test(t), l);
+      return;
+    }
+    m = LT.exec(t);
+    if (cur && m && m[4]) {
+      const k = cur.o.length, ch = m[2].toLowerCase();
+      if ((CYR[k] === ch || LAT[k] === ch || (k === 2 && /[bс]/.test(ch)) || (k === 4 && ch === 'е') || (k === 5 && ch === 'e')) && !(m[3] === '.' && /^[А-ЯЁA-Z]\./.test(m[4]))) {
+        opt(m[4].replace(END, ''), 'let', !!m[1] || END.test(m[4]), l, ch); return;
+      }
+    }
+    m = NUM.exec(t);
+    if (m) {
+      const n = Number(m[1]), x = t.slice(m[0].length).trim(), on = cur ? cur.o.length : 0;
+      const next = L.slice(i + 1).find(y => y.t && NUM.test(y.t)), nn = next ? NUM.exec(next.t) : null;
+      const isOpt = cur && (autoQ || m[2] !== sep || (n === on + 1 && !(n === cur.n + 1 && (!nn || nn[1] === '1' || nn[2] !== sep)) && (on > 0 || n === 1)));
+      if (isOpt) opt(x.replace(END, ''), 'weak', END.test(x), l); else start(x, n);
+      return;
+    }
+    if (cur && OKM.test(t)) { opt(t.replace(OKM, ''), 'weak', true, l); return; }
+    if (cur && BUL.test(t)) { opt(t.replace(BUL, '').replace(END, ''), 'weak', t[0] === '*' || END.test(t), l); return; }
+    if (!numbered && (!cur || cur.o.length || was || (!lettered && cur.loose.length && ends(t)))) { start(t, 0); return; }
+    if (!cur) return; // шапка файла
+    if (!cur.q.length) cur.q.push(t);
+    else if (!cur.o.length) cur.loose.push({ t, hot: l.hot });
+    else if (!was || /^[a-zа-яё(]/.test(t)) last.t += ' ' + t;
+  });
+  out.forEach(c => {
+    if (c.o.length < 2 && c.loose.length > 1) { // варианты просто строками; последняя строка с «?» ещё относится к вопросу
+      const e = ends(c.q.join(' ')) ? -1 : c.loose.reduce((k, x, i) => ends(x.t) ? i : k, -1);
+      c.q.push(...c.loose.slice(0, e + 1).map(x => x.t));
+      c.plain = c.loose.slice(e + 1).map(x => ({ t: x.t.replace(END, ''), kind: 'weak', ok: END.test(x.t), hot: x.hot }));
+    } else c.q.push(...c.loose.map(x => x.t));
+    const o = c.o.length > 1 ? c.o : c.plain || [];
+    c.opts = o; if (o.length < 2) return;
+    let ok = o.filter(x => x.ok); if (ok.length === o.length) ok = [];
+    const lat = o[1].ch === 'b', pick = v => {
+      const one = /^([а-зa-h]|\d)[).]\s/i.exec(v), list = one ? one[1] : /^(?:[а-зa-h]|\d)(?:\s*(?:,|;|и|\s)\s*(?:[а-зa-h]|\d))*[.)]?$/i.test(v) ? v : null;
+      if (!list) { const k = normQ(v); return o.filter(x => normQ(x.t) === k); }
+      return [...list.toLowerCase().replace(/[^а-зa-h\d]/g, '')].map(ch => {
+        if (/\d/.test(ch)) return o[Number(ch) - 1];
+        if (lat) return o[LAT.indexOf({ а: 'a', б: 'b', в: 'b', с: 'c', г: 'd', д: 'e', е: 'e' }[ch] || ch)];
+        return o[CYR.indexOf({ a: 'а', b: 'в', c: 'в', d: 'г', e: 'е' }[ch] || ch)];
+      }).filter(Boolean);
+    };
+    if (!ok.length && c.ans) ok = pick(c.ans);
+    if (!ok.length && c.key) ok = pick(c.key);
+    if (!ok.length) for (const f of 'hcbu') { const x = o.filter(y => (y.hot || '').includes(f)); if (x.length && x.length < o.length / 2 + .1 && x.length < o.length) { ok = x; break; } } // выделен только верный
+    c.ok = ok;
+  });
+  // маркеры и просто строки бывают и ответом на вопрос: тестом считаем, если отмечен верный или вариантов везде поровну
+  const weak = out.filter(c => c.opts.length > 1 && c.opts.some(x => x.kind === 'weak'));
+  if (weak.length) {
+    const cnt = {}; weak.forEach(c => { cnt[c.opts.length] = (cnt[c.opts.length] || 0) + 1; });
+    const [m, n] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], all = weak.flatMap(c => c.opts);
+    const steady = weak.length > 1 && m >= 3 && m <= 6 && n >= weak.length * .6 && all.reduce((k, x) => k + x.t.length, 0) / all.length <= 120
+      && all.filter(x => /\.$/.test(x.t)).length < all.length / 2 && (numbered || weak.filter(c => ends(c.q.join(' '))).length >= weak.length * .6);
+    if (!steady && weak.filter(c => c.ok.length).length < weak.length / 2) return null;
+  }
+  const res = out.map(c => {
+    const o = c.opts, cl = t => t.replace(/\s*[;,]$/, '').trim(), q = c.q.join(' ').replace(/\s+/g, ' ').trim();
+    if (o.length < 2) return { q, a: c.ans || '', w: [] };
+    const a = c.ok.map(x => cl(x.t)).join('; '), seen = new Set(c.ok.map(x => cl(x.t).toLowerCase()));
+    return { q, a, w: o.filter(x => !c.ok.includes(x)).map(x => cl(x.t)).filter(t => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase())) };
+  }).filter(c => c.q && (numbered || c.a || c.w.length));
+  const good = res.filter(c => c.w.length || c.a).length;
+  return good && good >= res.length / 2 ? res : null;
+}
+function testText(cards) { return cards.map(c => ['? ' + c.q].concat(c.a ? '+ ' + c.a : [], (c.w || []).map(w => '- ' + w)).join('\n')).join('\n\n'); }
 function parseCards(text) {
+  const test = parseTest(text);
+  if (test && test.length) return test;
+  const quiz = text.includes('::') ? null : parseQuiz(text.split(/\r?\n/).map(t => ({ t })));
+  if (quiz) return quiz;
   let lines = text.split('\n').map(l => l.trim().replace(/^[-*•]\s+/, '').replace(/\*\*/g, '')).filter(l => l && !/^```/.test(l));
   // ответ нейросети: вступление вроде «Вот ответы:» вопросом не считаем
   if (lines.some(l => l.includes('::'))) lines = lines.filter(l => l.includes('::') || !/:$/.test(l));
@@ -925,6 +1077,18 @@ function aiPrompt(qs, subj) {
 Вопросы:
 ${qs.map((q, i) => i + 1 + '. ' + q).join('\n')}`;
 }
+function aiMark(cs, subj) {
+  return `Я студент, готовлюсь к тесту${subj ? ' по предмету «' + subj + '»' : ''}. В каждом вопросе отметь верный ответ.
+
+Правила:
+- вопросы и варианты перепиши слово в слово, ничего не добавляй и не убирай;
+- перед вопросом поставь «? », перед верным вариантом «+ », перед неверными «- »;
+- каждый вариант с новой строки, между вопросами пустая строка;
+- если не уверен, оставь у всех вариантов «- »;
+- без вступления, пояснений и выделения жирным.
+
+${testText(cs)}`;
+}
 function copyText(text, ok) {
   const manual = () => prompt('Скопируй текст', text);
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast(ok), manual); else manual();
@@ -962,7 +1126,7 @@ function viewMemory() {
   const nums = cardNums();
   const list = cards.length ? `<details class="set" id="cardsD" ${listOpen ? 'open' : ''}><summary>${ic('more')}Мои вопросы (${cards.length})</summary><ul class="clist">
     ${cards.map(c => c.id === editId ? viewEdit(c) : `<li><span><span class="muted">${nums.get(c.id)}.</span> ${esc(c.q)}${c.a ? ' <span class="muted">— ' + esc(c.a) + '</span>' : ''}${memFilter === 'all' && examById(c.ex) ? `<span class="subj">${esc(exName(examById(c.ex)))}</span>` : ''}</span><span class="box" title="Уровень ${Math.min(c.box, 5)} из 5">${Array.from({ length: 5 }, (_, i) => `<i class="${i < Math.min(c.box, 5) ? 'on' : ''}"></i>`).join('')}</span><button class="ed" data-act="edit" data-id="${c.id}" aria-label="Изменить вопрос">${ic('edit')}</button><button class="x" data-act="delcard" data-id="${c.id}" aria-label="Удалить вопрос">${ic('x', '')}</button></li>`).join('')}
-  </ul></details>` : '';
+  </ul><button class="btn ghost sm" data-act="delall" style="margin-top:12px">Удалить все ${memFilter === 'all' ? 'вопросы' : 'вопросы предмета'} (${cards.length})</button></details>` : '';
   const pc = pairCards().length, pb = pairsBest();
   const game = cards.length ? `<div class="game sec"><div class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="t"><b>Игра «Найди пару»</b>
     <small>${pc >= 3 ? 'Соедини вопросы с ответами на время. Побей свой рекорд.' : 'Нужно хотя бы 3 вопроса с ответами. Допиши ответы через « — ».'}</small>
@@ -973,11 +1137,11 @@ function viewMemory() {
     <small>${tc >= 4 ? 'Минута на скорость: подходит ли ответ к вопросу.' : 'Нужно хотя бы 4 вопроса с ответами.'}</small>
     ${tb !== null ? `<small class="rec">Рекорд: ${tb} ${plural(tb, ['верный', 'верных', 'верных'])}</small>` : ''}</div>
     <button class="btn ghost sm" data-act="tfstart" ${tc >= 4 ? '' : 'disabled'}>Играть</button></div>` : '';
-  const qn = quizPool().length, ql = (S.hist.quiz || []).slice(-1)[0];
+  const qn = quizQs().length, ql = (S.hist.quiz || []).slice(-1)[0];
   const quizGame = cards.length ? `<div class="game sec"><div class="mini qzm" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="t"><b>Тест</b>
-    <small>${qn >= 4 ? 'Выбери ответ из четырёх и сразу увидишь, какой правильный.' : 'Нужно хотя бы 4 вопроса с разными ответами.'}</small>
+    <small>${qn ? 'Выбери ответ и сразу увидишь, какой правильный.' : 'Нужно хотя бы 4 вопроса с разными ответами.'}</small>
     ${ql ? `<small class="rec">Прошлый раз: ${ql.ok} из ${ql.n}, оценка ${ql.g}</small>` : ''}</div>
-    <button class="btn ghost sm" data-act="qzstart" ${qn >= 4 ? '' : 'disabled'}>Начать</button></div>` : '';
+    <button class="btn ghost sm" data-act="qzstart" ${qn ? '' : 'disabled'}>Начать</button></div>` : '';
   return `<h1>Билеты</h1>
   <p class="lead">Вставь вопросы к экзамену. Что помнишь, будет попадаться реже, что забываешь, чаще. К экзамену всё повторится несколько раз.</p>
   ${chips}${top}${cards.length ? viewPlan(cards) : ''}${quizGame}${game}${tfGame}
@@ -986,7 +1150,7 @@ function viewMemory() {
     <textarea id="cardsIn" rows="6" aria-label="Вопросы, по одному в строке" placeholder="Что такое инфляция — рост общего уровня цен&#10;Законы Ньютона&#10;Крещение Руси :: 988 год"></textarea>
     <p class="hint">По одному вопросу в строке. Ответ можно дописать через « — » или «::». Без ответа тоже работает: вспоминаешь и проговариваешь сам.</p>
     <div class="gap" style="margin-top:12px"><button class="btn" data-act="addcards">Добавить</button><label class="btn ghost filebtn">Загрузить из файла<input type="file" id="docIn" accept=".docx,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" hidden></label></div>
-    <p class="hint">Файл подойдёт Word (.docx) или текстовый (.txt). Вопросы появятся в поле: проверь их и нажми «Добавить».</p></section>
+    <p class="hint">Файл подойдёт Word (.docx) или текстовый (.txt). Вопросы появятся в поле: проверь их и нажми «Добавить». Готовый тест тоже подойдёт: варианты и верный ответ приложение найдёт само. В поле «+» стоит у верного ответа, «-» у неверных.</p></section>
   ${viewAI(cards)}
   ${viewSwap(cards)}
   ${list}`;
@@ -1014,7 +1178,7 @@ function viewMemSession() {
   if (!c) { mem.active = false; return viewMemory(); }
   return `<div class="topbar">${backBtn('memexit')}<span>${mem.i + 1} / ${mem.queue.length}</span></div>
   <div class="thin"><div style="width:${mem.i / mem.queue.length * 100}%"></div></div>
-  <div class="paper rise"><div class="label">Вопрос</div><div class="q">${esc(c.q)}</div>
+  <div class="paper rise"><div class="label">Вопрос</div><div class="q ${c.q.length > 160 ? 'lng' : ''}">${esc(c.q)}</div>
     ${mem.shown ? `<div class="ans rise">${c.a ? esc(c.a) : '<span class="muted">Ответа в карточке нет. Сверься с конспектом.</span>'}</div>` : ''}
   </div>
   ${!mem.shown ? `<p class="hint" style="margin:16px 0 12px">Сначала ответь вслух или про себя, потом проверь.</p><button class="btn wide" data-act="memshow">Показать ответ</button>`
@@ -1592,14 +1756,22 @@ function quizPool() {
   const seen = new Set();
   return shuffle(fCards().filter(c => c.a)).filter(c => { const k = normQ(c.a); if (k === 'проверить по конспекту' || seen.has(k)) return false; seen.add(k); return true; });
 }
+/* что можно спросить: вопросы со своими вариантами и, если хватает чужих ответов, все остальные. Сначала те, что ещё не попадались */
+const hasW = c => !!(c.a && Array.isArray(c.w) && c.w.length);
+function quizQs() {
+  const p = quizPool();
+  return shuffle(fCards().filter(hasW).concat(p.length >= 4 ? p.filter(c => !hasW(c)) : [])).sort((a, b) => (a.qn || 0) - (b.qn || 0));
+}
 function quizStart(ids) {
-  const pool = quizPool();
-  if (pool.length < 4) { toast('Нужно хотя бы 4 вопроса с разными ответами'); return; }
+  const pool = quizQs();
+  if (!pool.length) { toast('Нужно хотя бы 4 вопроса с разными ответами'); return; }
   Object.assign(qz, { active: true, done: false, ids: ids || pool.slice(0, 10).map(c => c.id), i: 0, ok: 0, wrong: [], redo: !!ids });
   quizDeal(); go(); window.scrollTo(0, 0);
 }
 function quizDeal() {
   const c = S.cards.find(x => x.id === qz.ids[qz.i]), k = normQ(c.a);
+  qz.pick = null;
+  if (hasW(c)) { qz.opts = shuffle([{ a: c.a, ok: true }].concat(shuffle([...c.w]).slice(0, 7).map(a => ({ a, ok: false })))); return; }
   const o = quizPool().filter(x => normQ(x.a) !== k);
   const near = o.filter(x => x.ex === c.ex), far = o.filter(x => x.ex !== c.ex); // сначала ответы того же предмета
   qz.opts = shuffle([{ a: c.a, ok: true }].concat(near.concat(far).slice(0, 3).map(x => ({ a: x.a, ok: false }))));
@@ -1608,6 +1780,7 @@ function quizDeal() {
 function quizAnswer(i) {
   if (!qz.active || qz.done || qz.pick !== null) return;
   qz.pick = i;
+  const card = S.cards.find(x => x.id === qz.ids[qz.i]); card.qn = (card.qn || 0) + 1; save();
   if (qz.opts[i].ok) { qz.ok++; beep(880, .12); }
   else {
     buzz(40);
@@ -1644,11 +1817,11 @@ function viewQuiz() {
   const opt = (o, i) => {
     const st = !ans ? '' : o.ok ? 'ok' : i === qz.pick ? 'no' : '';
     const note = st === 'ok' ? (i === qz.pick ? 'Верно' : 'Правильный ответ') : st === 'no' ? 'Твой ответ, неверно' : '';
-    return `<button class="qo ${st}" data-act="qzans" data-i="${i}" ${ans ? 'disabled' : ''}><i>${st ? ic(st === 'ok' ? 'check' : 'x') : 'АБВГ'[i]}</i><span>${esc(o.a)}${note ? `<small>${note}</small>` : ''}</span></button>`;
+    return `<button class="qo ${st}" data-act="qzans" data-i="${i}" ${ans ? 'disabled' : ''}><i>${st ? ic(st === 'ok' ? 'check' : 'x') : 'АБВГДЕЖЗ'[i]}</i><span>${esc(o.a)}${note ? `<small>${note}</small>` : ''}</span></button>`;
   };
   return `<div class="topbar">${backBtn('qzexit')}<span>${qz.i + 1} / ${n}</span></div>
   <div class="thin"><div style="width:${(qz.i + (ans ? 1 : 0)) / n * 100}%"></div></div>
-  <div class="paper"><div class="label">Вопрос</div><div class="q">${esc(c.q)}</div></div>
+  <div class="paper"><div class="label">Вопрос</div><div class="q ${c.q.length > 160 ? 'lng' : ''}">${esc(c.q)}</div></div>
   <div class="qz">${qz.opts.map(opt).join('')}</div>
   ${ans ? `<button class="btn wide" id="qzNext" data-act="qznext" style="margin-top:16px">${qz.i + 1 < n ? 'Дальше' : 'Узнать оценку'}</button>` : ''}`;
 }
@@ -1660,7 +1833,8 @@ function tfBest() { const h = S.hist.tf || []; return h.length ? Math.max(...h.m
 function tfNext() {
   const p = tfPool(), c = rand(p), truth = Math.random() < .5;
   let a = c.a;
-  if (!truth) { const o = p.filter(x => x.a.trim().toLowerCase() !== c.a.trim().toLowerCase()); if (o.length) a = rand(o).a; }
+  if (!truth && hasW(c)) a = rand(c.w);
+  else if (!truth) { const o = p.filter(x => x.a.trim().toLowerCase() !== c.a.trim().toLowerCase()); if (o.length) a = rand(o).a; }
   tf.cur = { q: c.q, a, truth: a === c.a };
 }
 function tfStart() {
@@ -1681,7 +1855,7 @@ function viewTF() {
   }
   return `<div class="topbar">${backBtn('tfexit')}<span id="tfScore">Верно ${tf.ok}, ошибок ${tf.bad}</span><span class="mono" id="tfTime">1:00</span></div>
   <div class="thin"><div id="tfBar" style="width:100%"></div></div>
-  <div class="paper" id="tfCard"><div class="label">Вопрос</div><div class="q" id="tfQ">${esc(tf.cur.q)}</div>
+  <div class="paper" id="tfCard"><div class="label">Вопрос</div><div class="q ${tf.cur.q.length > 160 ? 'lng' : ''}" id="tfQ">${esc(tf.cur.q)}</div>
     <div class="ans"><div class="label">Ответ</div><div id="tfA">${esc(tf.cur.a)}</div></div></div>
   <div class="tfb"><button class="btn bad" data-act="tfans" data-v="0">Неверно</button><button class="btn good" data-act="tfans" data-v="1">Верно</button></div>`;
 }
@@ -1692,7 +1866,7 @@ function tfAnswer(v) {
   else { tf.bad++; tf.run = 0; retrigger(card, 'shake'); buzz(30); }
   tfNext();
   const q = $('#tfQ'), a = $('#tfA'), s = $('#tfScore');
-  if (q) q.textContent = tf.cur.q; if (a) { a.textContent = tf.cur.a; retrigger(a, 'rise'); }
+  if (q) { q.textContent = tf.cur.q; q.classList.toggle('lng', tf.cur.q.length > 160); } if (a) { a.textContent = tf.cur.a; retrigger(a, 'rise'); }
   if (s) s.textContent = `Верно ${tf.ok}, ошибок ${tf.bad}`;
 }
 function tfTick() {
@@ -1987,17 +2161,24 @@ async function docxLines(buf) {
   const xml = t => new DOMParser().parseFromString(t || '<x/>', 'application/xml');
   const all = (n, tag) => [...n.getElementsByTagName('w:' + tag)], one = (n, tag) => n && n.getElementsByTagName('w:' + tag)[0], val = n => n ? n.getAttribute('w:val') : null;
   const num = xml(z['word/numbering.xml']), abs = {}, fmts = {}, styles = {};
-  all(num, 'abstractNum').forEach(a => { const l = all(a, 'lvl').find(x => x.getAttribute('w:ilvl') === '0'); abs[a.getAttribute('w:abstractNumId')] = val(one(l, 'numFmt')); });
+  all(num, 'abstractNum').forEach(a => { const f = {}; all(a, 'lvl').forEach(l => { f[l.getAttribute('w:ilvl')] = val(one(l, 'numFmt')); }); abs[a.getAttribute('w:abstractNumId')] = f; });
   all(num, 'num').forEach(a => { fmts[a.getAttribute('w:numId')] = abs[val(one(a, 'abstractNumId'))]; });
   all(xml(z['word/styles.xml']), 'style').forEach(s => { const id = val(one(s, 'numId')); if (id) styles[s.getAttribute('w:styleId')] = id; });
   const text = p => [...p.getElementsByTagName('*')].map(x => x.nodeName === 'w:t' ? x.textContent : x.nodeName === 'w:tab' && x.parentNode.nodeName === 'w:r' ? ' ' : x.nodeName === 'w:br' ? '\n' : '').join('').replace(/\u00a0/g, ' ');
   const isNum = p => {
     const pr = one(p, 'numPr'), lvl = pr ? val(one(pr, 'ilvl')) || '0' : '0', id = pr && one(pr, 'numId') ? val(one(pr, 'numId')) : styles[val(one(p, 'pStyle'))];
-    return !!id && id !== '0' && lvl === '0' && !!fmts[id] && fmts[id] !== 'bullet' && fmts[id] !== 'none';
+    const f = id && id !== '0' && fmts[id] ? fmts[id][lvl] : null;
+    return !f || f === 'none' ? null : { f: f === 'bullet' ? 'bul' : /letter|russian/i.test(f) ? 'let' : 'dec', k: id + '/' + lvl, lvl };
+  };
+  // чем выделена вся строка: h маркером, c цветом, b жирным, u подчёркнута. Так в тестах отмечают верный ответ
+  const hot = p => {
+    const on = (x, tag) => { const e = one(x, tag); return !!e && !/^(0|false|none|auto|000000|FFFFFF)$/i.test(val(e) || '1'); };
+    const R = all(p, 'r').filter(x => all(x, 't').some(t => t.textContent.trim())); if (!R.length) return '';
+    return [['h', x => on(x, 'highlight') || (one(x, 'shd') && !/^(auto|FFFFFF)$/i.test(one(x, 'shd').getAttribute('w:fill') || 'auto'))], ['c', x => on(x, 'color')], ['b', x => on(x, 'b')], ['u', x => on(x, 'u')]].filter(([, f]) => R.every(f)).map(([k]) => k).join('');
   };
   const out = [];
   const walk = box => [...box.children].forEach(x => {
-    if (x.nodeName === 'w:p') text(x).split('\n').forEach((t, i) => out.push({ t, n: i === 0 && isNum(x) }));
+    if (x.nodeName === 'w:p') { const num = isNum(x), h = hot(x); text(x).split('\n').forEach((t, i) => out.push({ t, num: i ? null : num, hot: h, n: i === 0 && !!num && num.f === 'dec' && num.lvl === '0' })); }
     else if (x.nodeName === 'w:tbl') all(x, 'tr').forEach(tr => { // таблица: вопрос в одном столбце, ответ в следующем
       const c = all(tr, 'tc').map(tc => all(tc, 'p').map(text).join(' ').replace(/\s+/g, ' ').trim());
       if (c.length > 1 && /^(№.*|\d*[.)]?)$/.test(c[0])) c.shift();
@@ -2026,7 +2207,12 @@ function linesToCards(lines) {
     L.push({ t: t.replace(NUM, '').trim(), n, row: l.row });
   });
   const nums = L.filter(l => l.n).length;
-  if (nums < 3 || L.some(l => !l.row && l.t.includes('::'))) return L.map(l => l.t);
+  if (L.some(l => !l.row && l.t.includes('::'))) return L.map(l => l.t);
+  if (nums < 3) {
+    const Q = L.map((l, i) => l.t.endsWith('?') ? i : -1).filter(i => i >= 0);
+    if (Q.length < 2 || Q.filter((k, i) => (Q[i + 1] || L.length) > k + 1).length < Q.length * .8) return L.map(l => l.t);
+    return Q.map((k, i) => L[k].t + ' :: ' + short(L.slice(k + 1, Q[i + 1] || L.length).map(l => l.t).join(' '), 1000)).map(t => t.replace(/ :: $/, ''));
+  }
   const G = []; // заголовок до первого номера пропускаем
   L.forEach(l => { if (l.n) G.push({ q: l.t, rest: [] }); else if (G.length) G[G.length - 1].rest.push(l.t); });
   const withA = G.filter(g => g.rest.length).length >= nums / 2;
@@ -2041,35 +2227,38 @@ async function importDoc(file) {
     if (h === 'd0cf11e0') { toast('Это старый Word (.doc). Сохрани его как .docx и загрузи снова'); return; }
     if (h === '504b0304') {
       if (!('DecompressionStream' in window)) { toast('Обнови браузер или скопируй вопросы из файла в поле'); return; }
-      out = linesToCards(await docxLines(buf));
+      const ls = await docxLines(buf), test = parseTest(ls.map(l => l.t).join('\n')) || (ls.some(l => l.row) ? null : parseQuiz(ls));
+      out = test && test.length ? testText(test).split('\n') : linesToCards(ls);
     } else {
       const t = plainText(buf);
       if (t.includes('\0')) { toast('Подойдёт только Word (.docx) или текст (.txt)'); return; }
       if (/^\s*\{/.test(t) && t.includes('30-dney-nabor')) { importSet(file); return; }
-      out = linesToCards(t.split(/\r?\n/).map(t => ({ t })));
+      const test = parseTest(t) || (t.includes('::') ? null : parseQuiz(t.split(/\r?\n/).map(t => ({ t }))));
+      out = test && test.length ? testText(test).split('\n') : linesToCards(t.split(/\r?\n/).map(t => ({ t })));
     }
   } catch (e) { toast('Не получилось прочитать файл. Подойдёт Word (.docx) или текст (.txt)'); return; }
   const n = parseCards(out.join('\n')), box = $('#cardsIn');
   if (!n.length) { toast('В файле нет текста. Если там фото, перепиши вопросы в поле'); return; }
   if (!box) return; // пока читали файл, открыли другую вкладку
   box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + out.join('\n'); box.rows = 12;
-  const a = n.filter(c => c.a).length;
-  toast(`Вопросов: ${n.length}${a ? ', с ответами: ' + a : ''}. Проверь и нажми «Добавить»`);
+  const a = n.filter(c => c.a).length, v = n.filter(c => c.w && c.w.length).length, blind = n.filter(c => !c.a && c.w && c.w.length).length;
+  toast(`Вопросов: ${n.length}${v ? ', с вариантами ответа: ' + v : a ? ', с ответами: ' + a : ''}. ${blind ? `Верный ответ не отмечен: ${blind}. Поставь «+» вместо «-» или спроси нейросеть ниже` : 'Проверь и нажми «Добавить»'}`);
 }
 function importSet(file) {
   const rd = new FileReader();
   rd.onload = () => {
     let d = null; try { d = JSON.parse(rd.result); } catch (e) { }
     if (!d || d.app !== '30-dney-nabor' || !Array.isArray(d.cards)) { toast(d && d.created ? 'Это резервная копия. Загрузи её в настройках' : 'Это не файл с вопросами «30 дней к сессии»'); return; }
-    const have = new Set(S.cards.map(c => c.q.trim().toLowerCase()));
-    const fresh = d.cards.filter(c => c && typeof c.q === 'string' && c.q.trim() && !have.has(c.q.trim().toLowerCase())).slice(0, 500);
+    const key = c => c.q.trim().toLowerCase() + (Array.isArray(c.w) && c.w.length ? '|' + String(c.a).trim().toLowerCase() : '');
+    const have = new Set(S.cards.map(key));
+    const fresh = d.cards.filter(c => c && typeof c.q === 'string' && c.q.trim() && !have.has(key(c))).slice(0, 1000);
     const subj = typeof d.subject === 'string' ? d.subject.trim().slice(0, 40) : '';
     if (!fresh.length) { toast('Все эти вопросы у тебя уже есть'); return; }
     if (!confirm(`Добавить ${fresh.length} ${plural(fresh.length, ['вопрос', 'вопроса', 'вопросов'])}${subj ? ` по предмету «${subj}»` : ''}? Повторы пропущу.`)) return;
     let ex = null;
     if (subj) { ex = S.exams.find(e => e.name.trim().toLowerCase() === subj.toLowerCase()); if (!ex) { ex = { id: S.nextEx++, name: subj, date: '' }; S.exams.push(ex); } }
     const t = todayStr();
-    fresh.forEach(c => { const card = { id: S.nextId++, q: c.q.trim().slice(0, 500), a: typeof c.a === 'string' ? c.a.trim().slice(0, 1000) : '', box: 0, due: t }; if (ex) card.ex = ex.id; S.cards.push(card); });
+    fresh.forEach(c => { const card = { id: S.nextId++, q: c.q.trim().slice(0, 2000), a: typeof c.a === 'string' ? c.a.trim().slice(0, 1000) : '', box: 0, due: t }; if (card.a && Array.isArray(c.w)) { const w = c.w.filter(x => typeof x === 'string' && x.trim()).slice(0, 9).map(x => x.trim().slice(0, 1000)); if (w.length) card.w = w; } if (ex) card.ex = ex.id; S.cards.push(card); });
     planNew(); save(); toast(`Добавлено: ${fresh.length}${ex && !ex.date ? '. Укажи дату экзамена в настройках' : ''}`); render();
   };
   rd.readAsText(file);
@@ -2165,22 +2354,23 @@ const A = {
     const t = todayStr(), se = $('#cardsEx'), ex = se ? Number(se.value) : 0;
     let added = 0, filled = 0, same = 0;
     items.forEach(c => {
-      const k = normQ(c.q), twins = k ? S.cards.filter(x => normQ(x.q) === k) : [];
+      const k = normQ(c.q), own = c.w && c.w.length, twins = k ? S.cards.filter(x => normQ(x.q) === k && (!own || !c.a || !x.a || normQ(x.a) === normQ(c.a))) : []; // в тестах один вопрос бывает с разными ответами
       const mine = twins.filter(x => (x.ex || 0) === ex), empty = c.a && (mine.find(x => !x.a) || (mine.length ? null : twins.find(x => !x.a)));
-      if (empty) { empty.a = c.a; filled++; return; }
+      if (empty) { empty.a = c.a; if (own) empty.w = c.w; filled++; return; }
+      if (own && mine.length && !mine[0].w && (c.a || !mine[0].a)) { mine[0].w = c.w; filled++; return; }
       if (mine.length) { same++; return; }
-      const card = { id: S.nextId++, q: c.q, a: c.a, box: 0, due: t }; if (examById(ex)) card.ex = ex; S.cards.push(card); added++;
+      const card = { id: S.nextId++, q: c.q, a: c.a, box: 0, due: t }; if (own) card.w = c.w; if (examById(ex)) card.ex = ex; S.cards.push(card); added++;
     });
     planNew(); save();
     toast([added ? 'Добавлено: ' + added : '', filled ? 'Ответов дописано: ' + filled : '', same ? 'Уже были: ' + same : ''].filter(Boolean).join('. ')); render();
   },
   aicopy() {
-    const typed = parseCards($('#cardsIn').value).filter(c => !c.a).map(c => c.q), se = $('#cardsEx');
-    const saved = fCards().filter(c => !c.a), src = typed.length ? typed : saved.map(c => c.q);
+    const typed = parseCards($('#cardsIn').value).filter(c => !c.a), se = $('#cardsEx');
+    const saved = fCards().filter(c => !c.a), src = typed.length ? typed : saved;
     if (!src.length) { toast(fCards().length ? 'У всех вопросов уже есть ответы' : 'Сначала вставь билеты в поле выше'); return; }
     const one = saved.length && saved.every(c => c.ex === saved[0].ex) ? examById(saved[0].ex) : null, e = typed.length ? examById(se ? Number(se.value) : 0) : one;
-    const qs = src.slice(0, AI_MAX);
-    copyText(aiPrompt(qs, e && e.name), `Запрос скопирован, вопросов: ${qs.length}. Вставь его в нейросеть`);
+    const withW = src.filter(c => c.w && c.w.length), qs = (withW.length ? withW : src).slice(0, AI_MAX); // сначала тесты без отмеченного ответа
+    copyText(withW.length ? aiMark(qs, e && e.name) : aiPrompt(qs.map(c => c.q), e && e.name), `Запрос скопирован, вопросов: ${qs.length}. Вставь его в нейросеть`);
   },
   delcard(el) {
     if (!confirm('Удалить этот вопрос?')) return;
@@ -2243,12 +2433,17 @@ const A = {
   },
   tell(el) { const e = examById(Number(el.dataset.id)); if (!e) return; try { if (navigator.clipboard) navigator.clipboard.writeText(tellMsg(e)).then(() => toast('Сообщение скопировано, вставь его в чат'), () => { }); } catch (x) { } },
   reportclose(el) { const e = examById(Number(el.dataset.id)); if (e) delete e.tell; save(); render(); },
+  delall() {
+    const ids = new Set(fCards().map(c => c.id)); if (!ids.size) return;
+    if (!confirm(`Удалить ${ids.size} ${plural(ids.size, ['вопрос', 'вопроса', 'вопросов'])}? Вернуть их будет нельзя.`)) return;
+    S.cards = S.cards.filter(c => !ids.has(c.id)); planNew(); save(); toast('Вопросы удалены'); render();
+  },
   setsend() {
     const cards = fCards(); if (!cards.length) return;
     const fx = memFilter !== 'all' && memFilter !== '0' ? examById(Number(memFilter)) : null;
     const one = cards.every(c => c.ex && c.ex === cards[0].ex) ? examById(cards[0].ex) : null;
     const subj = fx ? exName(fx) : one ? exName(one) : '';
-    const data = JSON.stringify({ app: '30-dney-nabor', v: 1, subject: subj, cards: cards.map(c => ({ q: c.q, a: c.a || '' })) });
+    const data = JSON.stringify({ app: '30-dney-nabor', v: 1, subject: subj, cards: cards.map(c => ({ q: c.q, a: c.a || '', w: c.w })) });
     const name = ('Вопросы' + (subj ? ' ' + subj : '')).replace(/[\\/:*?"<>|]/g, '') + '.json';
     const text = `Вопросы к экзамену${subj ? ' «' + subj + '»' : ''} для «30 дней к сессии». Открой приложение, вкладка «Билеты», кнопка «Добавить из файла».` + (shareLink() ? ' ' + shareLink() : '');
     let file = null; try { file = new File([data], name, { type: 'application/json' }); } catch (x) { }
@@ -2283,7 +2478,7 @@ function collectExams() {
   });
 }
 /* копия могла прийти от чужого человека: свободный текст оставляем только там, где он выводится через esc() */
-const FREE = ['q', 'a', 'name', 's'];
+const FREE = ['q', 'a', 'w', 'name', 's'];
 function cleanBackup(v, key) {
   if (typeof v === 'string') return FREE.includes(key) ? v.slice(0, 2000) : /^[A-Za-z0-9_:. -]{0,40}$/.test(v) ? v : '';
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
@@ -2331,6 +2526,24 @@ document.addEventListener('submit', e => {
 });
 initGrowth(); if (S) save();
 render();
+/* свежая версия: сверяем дату страницы с сайтом. Нужно и внутри Telegram, где sw.js может не работать.
+   Обновляемся, только если человек ещё ничего не нажал или вернулся на главную, чтобы не прервать занятие */
+let touched = false, updAt = 0;
+['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, () => { touched = true; }, { once: true, capture: true }));
+async function checkUpdate() {
+  if (!/^https?:$/.test(location.protocol) || Date.now() - updAt < 60000) return;
+  updAt = Date.now();
+  try {
+    const url = location.pathname + location.search, lm = (await fetch(url, { method: 'HEAD', cache: 'no-cache' })).headers.get('last-modified');
+    if (!lm || !(Date.parse(lm) > Date.parse(document.lastModified) + 1000) || sessionStorage.getItem('s30_upd') === lm) return;
+    await (await fetch(url, { cache: 'reload' })).text(); // кладём новую страницу вместо сохранённой
+    if (touched && !(S && tab === 'today' && !subView && !focus.running)) { updAt = 0; return; }
+    sessionStorage.setItem('s30_upd', lm); // одну и ту же версию второй раз не перезагружаем
+    location.reload();
+  } catch (e) { } // нет сети: работаем с тем, что есть
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 /* работа без интернета: служебный файл sw.js сохраняет приложение на телефоне (только когда открыто по ссылке) */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) setTimeout(() => { navigator.serviceWorker.register('sw.js').catch(() => { }); }, 500); // не ждём полной загрузки: шрифты Google могут грузиться долго
 </script>
