@@ -575,7 +575,7 @@ function todayLabel() { const s = new Date().toLocaleDateString('ru-RU', { weekd
 migrate();
 
 /* ===== доступ ===== */
-function trialLeft() { return CONFIG.trialDays - diffDays(S.created, todayStr()); }
+function trialLeft() { return CONFIG.trialDays + (S.plus || 0) - diffDays(S.created, todayStr()); }
 function hasAccess() { return S.unlocked || trialLeft() > 0; }
 function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
 /* код привязан к телефону: у каждого свой случайный номер (S.dev), код считается из номера и соли.
@@ -2218,6 +2218,14 @@ async function openSet() {
   if (!d || d.app !== '30-dney-nabor' || !Array.isArray(d.cards)) { toast('Не получилось загрузить вопросы. Проверь интернет и открой ссылку ещё раз'); return; }
   const subj = String(d.subject || 'Вопросы').slice(0, 40);
   if (!S) newState(null, subj);
+  // подарок в наборе: пробные дни по ссылке, один раз на телефон. Чтобы продлить ещё раз, поменяй id в файле набора
+  const gift = d.gift, gid = gift && /^[a-z0-9-]{1,20}$/.test(gift.id || '') ? gift.id : '';
+  S.gifts = S.gifts || {};
+  if (gid && !S.gifts[gid] && !S.unlocked) {
+    const add = Math.min(30, Number(gift.days) || 0) - Math.max(0, trialLeft());
+    S.gifts[gid] = true;
+    if (add > 0) { S.plus = (S.plus || 0) + add - Math.min(0, trialLeft()); toast('Доступ открыт ещё на ' + trialLeft() + ' ' + plural(trialLeft(), ['день', 'дня', 'дней'])); }
+  }
   let ex = S.exams.find(e => (e.name || '').trim().toLowerCase() === subj.toLowerCase());
   if (!ex) { ex = { id: S.nextEx++, name: subj, date: '' }; S.exams.push(ex); }
   const have = new Map(S.cards.filter(c => c.ex === ex.id).map(c => [normQ(c.q), c])), t = todayStr();
